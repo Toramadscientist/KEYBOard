@@ -45,6 +45,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
 
     override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        keyboardView?.exitResizeMode()
         keyboardView?.heightScale = getSavedHeightScale()
         keyboardView?.bottomOffsetDp = getSavedBottomOffsetDp()
         keyboardView?.reloadWallpaper()
@@ -138,7 +139,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
         const val KEY_BOTTOM_OFFSET_DP = "keyboard_bottom_offset_dp"
         const val DEFAULT_HEIGHT_PERCENT = 100
-        const val MIN_HEIGHT_PERCENT = 75
-        const val MAX_HEIGHT_PERCENT = 145
+        const val MIN_HEIGHT_PERCENT = 65
+        const val MAX_HEIGHT_PERCENT = 160
     }
 }
