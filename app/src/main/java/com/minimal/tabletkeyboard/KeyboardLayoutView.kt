@@ -2,24 +2,27 @@ package com.minimal.tabletkeyboard
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
+import android.util.SparseArray
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import java.io.File
 import kotlin.math.abs
 
 /**
  * Lightweight native Canvas keyboard matching preview.jpg (4-row Gboard Material You style)
- * with an interactive on-keyboard resize overlay matching resize.jpg.
- *
- * - Long-press Q-P to insert digits 1-0.
- * - Long-press ?123 to enter interactive Resize mode (drag top/bottom handle, Reset, Selesai).
- * - Zero heavy animations, zero popup bubbles, zero emoji/bloat.
+ * with:
+ * - Full multitouch pointer tracking (fast typing & Shift+key chords)
+ * - Direct on-keyboard interactive resize overlay matching resize.jpg
+ * - Optional custom wallpaper photo background (stored in app filesDir, no storage permission)
  */
 class KeyboardLayoutView @JvmOverloads constructor(
     context: Context,
@@ -38,7 +41,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private enum class KeyAction {
-        TEXT, SHIFT, BACKSPACE, ENTER, SPACE, KEY_EVENT, MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA
+        TEXT, SHIFT, BACKSPACE, ENTER, SPACE, KEY_EVENT, MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA, OPEN_RESIZE
     }
 
     private enum class DragTarget {
@@ -82,8 +85,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private var mode = KeyboardMode.ALPHA
     private var isShifted = false
-    private var pressedKey: KeySpec? = null
-    private var longPressTriggered = false
+
+    // Multitouch: track each active pointer independently
+    private val activePointers = SparseArray<KeySpec>()
+    private val longPressTriggeredPointers = SparseArray<Boolean>()
+    private val shiftPointers = HashSet<Int>()
+    private var repeatPointerId = MotionEvent.INVALID_POINTER_ID
 
     // Resize overlay state (resize.jpg)
     private var isResizeMode = false
@@ -99,9 +106,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val doneBtnRect = RectF()
     private val centerIconRect = RectF()
 
+    // Custom wallpaper photo
+    private var wallpaperBitmap: Bitmap? = null
+    private val wallpaperDstRect = RectF()
+    private var lastWallpaperModified: Long = -1L
+
     private val handler = Handler(Looper.getMainLooper())
     private var repeatRunnable: Runnable? = null
-    private var longPressRunnable: Runnable? = null
+    private val longPressRunnables = SparseArray<Runnable>()
 
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
@@ -115,6 +127,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val borderStrokePx = 2.5f * density
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = borderStrokePx
@@ -144,9 +157,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val colorResizeBtnBg = context.getColor(R.color.kb_resize_btn_bg)
     private val colorResizeBtnText = context.getColor(R.color.kb_resize_btn_text)
 
-    // 4-row layout matching preview.jpg
+    // 4-row layout matching preview.jpg, with a direct compact resize button (⇕) in row 4
     private val alphaRows: List<List<KeySpec>> = listOf(
-        // Row 1: Q-P with 1-0 corner hints
         listOf(
             KeySpec("q", "q", hint = "1"), KeySpec("w", "w", hint = "2"),
             KeySpec("e", "e", hint = "3"), KeySpec("r", "r", hint = "4"),
@@ -154,13 +166,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("u", "u", hint = "7"), KeySpec("i", "i", hint = "8"),
             KeySpec("o", "o", hint = "9"), KeySpec("p", "p", hint = "0")
         ),
-        // Row 2: A-L (centered, slightly inset)
         listOf(
             KeySpec("a", "a"), KeySpec("s", "s"), KeySpec("d", "d"),
             KeySpec("f", "f"), KeySpec("g", "g"), KeySpec("h", "h"),
             KeySpec("j", "j"), KeySpec("k", "k"), KeySpec("l", "l")
         ),
-        // Row 3: Shift + Z-M + Backspace
         listOf(
             KeySpec("⬆", action = KeyAction.SHIFT, weight = 1.45f, isSpecial = true),
             KeySpec("z", "z"), KeySpec("x", "x"), KeySpec("c", "c"),
@@ -168,13 +178,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("m", "m"),
             KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
-        // Row 4: ?123 (pill) + , + Space + . + Enter (pill)
         listOf(
-            KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.55f, isSpecial = true, isPill = true),
-            KeySpec(",", ",", weight = 0.95f, isSpecial = true),
-            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.6f),
-            KeySpec(".", ".", weight = 0.95f, isSpecial = true),
-            KeySpec("↵", action = KeyAction.ENTER, weight = 1.55f, isSpecial = true, isPill = true)
+            KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.45f, isSpecial = true, isPill = true),
+            KeySpec(",", ",", weight = 0.85f, isSpecial = true),
+            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.1f),
+            KeySpec("⇕", action = KeyAction.OPEN_RESIZE, weight = 0.85f, isSpecial = true),
+            KeySpec(".", ".", weight = 0.85f, isSpecial = true),
+            KeySpec("↵", action = KeyAction.ENTER, weight = 1.45f, isSpecial = true, isPill = true)
         )
     )
 
@@ -199,11 +209,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.55f, isSpecial = true, isPill = true),
-            KeySpec(",", ",", weight = 0.95f, isSpecial = true),
-            KeySpec("=  ~  %", " ", action = KeyAction.SPACE, weight = 4.6f),
-            KeySpec(".", ".", weight = 0.95f, isSpecial = true),
-            KeySpec("↵", action = KeyAction.ENTER, weight = 1.55f, isSpecial = true, isPill = true)
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.45f, isSpecial = true, isPill = true),
+            KeySpec(",", ",", weight = 0.85f, isSpecial = true),
+            KeySpec("=  ~  %", " ", action = KeyAction.SPACE, weight = 4.1f),
+            KeySpec("⇕", action = KeyAction.OPEN_RESIZE, weight = 0.85f, isSpecial = true),
+            KeySpec(".", ".", weight = 0.85f, isSpecial = true),
+            KeySpec("↵", action = KeyAction.ENTER, weight = 1.45f, isSpecial = true, isPill = true)
         )
     )
 
@@ -228,11 +239,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.55f, isSpecial = true, isPill = true),
-            KeySpec("<", "<", weight = 0.95f, isSpecial = true),
-            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.6f),
-            KeySpec(">", ">", weight = 0.95f, isSpecial = true),
-            KeySpec("↵", action = KeyAction.ENTER, weight = 1.55f, isSpecial = true, isPill = true)
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.45f, isSpecial = true, isPill = true),
+            KeySpec("<", "<", weight = 0.85f, isSpecial = true),
+            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.1f),
+            KeySpec("⇕", action = KeyAction.OPEN_RESIZE, weight = 0.85f, isSpecial = true),
+            KeySpec(">", ">", weight = 0.85f, isSpecial = true),
+            KeySpec("↵", action = KeyAction.ENTER, weight = 1.45f, isSpecial = true, isPill = true)
         )
     )
 
@@ -242,10 +254,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
         KeyboardMode.SYMBOLS_2 -> symbols2Rows
     }
 
+    fun reloadWallpaper() {
+        val file = File(context.filesDir, WALLPAPER_FILE_NAME)
+        if (!file.exists()) {
+            wallpaperBitmap = null
+            lastWallpaperModified = -1L
+            invalidate()
+            return
+        }
+        val modified = file.lastModified()
+        if (modified == lastWallpaperModified && wallpaperBitmap != null) return
+
+        wallpaperBitmap = BitmapFactory.decodeFile(file.absolutePath)
+        lastWallpaperModified = modified
+        invalidate()
+    }
+
     fun enterResizeMode() {
         stopKeyRepeat()
-        cancelPendingLongPress()
-        pressedKey = null
+        cancelAllLongPresses()
+        activePointers.clear()
+        longPressTriggeredPointers.clear()
+        shiftPointers.clear()
         isResizeMode = true
         computeResizeBounds(width.toFloat(), height.toFloat())
         invalidate()
@@ -266,6 +296,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         super.onLayout(changed, left, top, right, bottom)
         val w = width.toFloat()
         val h = height.toFloat()
+        wallpaperDstRect.set(0f, 0f, w, h)
         computeBoundsFor(alphaRows, w, h)
         computeBoundsFor(symbols1Rows, w, h)
         computeBoundsFor(symbols2Rows, w, h)
@@ -284,7 +315,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         for (r in rows.indices) {
             val row = rows[r]
-            // Row 2 (A-L) is slightly inset to match Gboard / preview.jpg
             val rowInset = if (r == 1 && rows === alphaRows) usableWidth * 0.05f else 0f
             val rowWidth = usableWidth - rowInset * 2
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
@@ -324,25 +354,50 @@ class KeyboardLayoutView @JvmOverloads constructor(
         doneBtnRect.set(centerIconRect.right + gap, cy - btnH / 2f, centerIconRect.right + gap + btnW, cy + btnH / 2f)
     }
 
+    private fun isKeyPressed(key: KeySpec): Boolean {
+        for (i in 0 until activePointers.size()) {
+            if (activePointers.valueAt(i) === key) return true
+        }
+        return false
+    }
+
+    private fun isEffectiveShiftActive(): Boolean = isShifted || shiftPointers.isNotEmpty()
+
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(colorBg)
 
+        // Draw custom wallpaper photo if configured, with subtle dim scrim for legibility
+        val bmp = wallpaperBitmap
+        val hasWallpaper = bmp != null && !bmp.isRecycled
+        if (hasWallpaper && bmp != null) {
+            canvas.drawBitmap(bmp, null, wallpaperDstRect, bitmapPaint)
+            bgPaint.color = 0x55000000
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        }
+
+        val shiftActive = isEffectiveShiftActive() && mode == KeyboardMode.ALPHA
+
         for (row in currentRows()) {
             for (key in row) {
-                val isShiftActive = key.action == KeyAction.SHIFT && isShifted && mode == KeyboardMode.ALPHA
-                val isPressed = key === pressedKey
+                val isShiftKeyActive = key.action == KeyAction.SHIFT && shiftActive
+                val isPressed = isKeyPressed(key)
 
-                bgPaint.color = when {
+                val baseColor = when {
                     isPressed -> colorPressed
-                    isShiftActive -> colorActive
+                    isShiftKeyActive -> colorActive
                     key.isSpecial -> colorSpecial
                     else -> colorKey
+                }
+                // Semi-transparent keys when a custom wallpaper photo is active
+                bgPaint.color = if (hasWallpaper && !isPressed) {
+                    (baseColor and 0x00FFFFFF) or (0xCC shl 24)
+                } else {
+                    baseColor
                 }
 
                 val radius = if (key.isPill) minOf(key.bounds.width(), key.bounds.height()) / 2f else cornerRadiusPx
                 canvas.drawRoundRect(key.bounds, radius, radius, bgPaint)
 
-                // Draw top-right digit hint (1-0) on Q-P keys
                 val hint = key.hint
                 if (hint != null && mode == KeyboardMode.ALPHA) {
                     hintPaint.color = colorHint
@@ -354,7 +409,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     )
                 }
 
-                val displayLabel = if (key.action == KeyAction.TEXT && isShifted && mode == KeyboardMode.ALPHA && key.label.length == 1) {
+                val displayLabel = if (key.action == KeyAction.TEXT && shiftActive && key.label.length == 1) {
                     key.label.uppercase()
                 } else {
                     key.label
@@ -365,7 +420,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     displayLabel.length > 1 -> secondaryTextSizePx
                     else -> primaryTextSizePx
                 }
-                textPaint.color = if (isShiftActive) colorActiveText else colorText
+                textPaint.color = if (isShiftKeyActive) colorActiveText else colorText
 
                 val fm = textPaint.fontMetrics
                 val baseline = -(fm.ascent + fm.descent) / 2f
@@ -379,21 +434,17 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun drawResizeOverlay(canvas: Canvas) {
-        // Dimmed overlay over keys
         bgPaint.color = colorResizeOverlay
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-        // Rounded rose frame border
         strokePaint.color = colorResizeAccent
         canvas.drawRoundRect(borderRect, borderCornerPx, borderCornerPx, strokePaint)
 
-        // Top & bottom drag handle pills
         bgPaint.color = colorResizeAccent
         val handleR = topHandleRect.height() / 2f
         canvas.drawRoundRect(topHandleRect, handleR, handleR, bgPaint)
         canvas.drawRoundRect(bottomHandleRect, handleR, handleR, bgPaint)
 
-        // Center move/resize circle badge
         bgPaint.color = colorBg
         canvas.drawOval(centerIconRect, bgPaint)
         textPaint.color = colorText
@@ -401,7 +452,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val iconFm = textPaint.fontMetrics
         canvas.drawText("✥", centerIconRect.centerX(), centerIconRect.centerY() - (iconFm.ascent + iconFm.descent) / 2f, textPaint)
 
-        // Reset pill button
         bgPaint.color = colorResizeBtnBg
         val btnR = resetBtnRect.height() / 2f
         canvas.drawRoundRect(resetBtnRect, btnR, btnR, bgPaint)
@@ -411,7 +461,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val btnBaseline = -(btnFm.ascent + btnFm.descent) / 2f
         canvas.drawText("↻  Reset", resetBtnRect.centerX(), resetBtnRect.centerY() + btnBaseline, textPaint)
 
-        // Done (Selesai) pill button
         bgPaint.color = colorResizeBtnBg
         canvas.drawRoundRect(doneBtnRect, btnR, btnR, bgPaint)
         canvas.drawText("✓  Selesai", doneBtnRect.centerX(), doneBtnRect.centerY() + btnBaseline, textPaint)
@@ -422,17 +471,26 @@ class KeyboardLayoutView @JvmOverloads constructor(
             return handleResizeTouch(event)
         }
 
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                val key = findKeyAt(event.x, event.y)
+        val action = event.actionMasked
+        val index = event.actionIndex
+
+        when (action) {
+            MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val pointerId = event.getPointerId(index)
+                val key = findKeyAt(event.getX(index), event.getY(index))
                 if (key != null) {
-                    pressedKey = key
-                    longPressTriggered = false
-                    if (key.repeatable) {
+                    activePointers.put(pointerId, key)
+                    longPressTriggeredPointers.put(pointerId, false)
+
+                    if (key.action == KeyAction.SHIFT) {
+                        shiftPointers.add(pointerId)
+                        isShifted = !isShifted
+                    } else if (key.repeatable) {
                         handleKeyPress(key)
-                        startKeyRepeat(key)
+                        startKeyRepeat(pointerId, key)
                     } else if (key.hint != null || key.action == KeyAction.MODE_SYMBOLS_1) {
-                        scheduleLongPress(key)
+                        scheduleLongPress(pointerId, key)
                     } else {
                         handleKeyPress(key)
                     }
@@ -440,33 +498,52 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 }
                 return true
             }
+
             MotionEvent.ACTION_MOVE -> {
-                val current = pressedKey
-                if (current != null && !current.bounds.contains(event.x, event.y)) {
-                    stopKeyRepeat()
-                    cancelPendingLongPress()
-                    pressedKey = null
-                    invalidate()
+                var changed = false
+                for (i in 0 until event.pointerCount) {
+                    val pointerId = event.getPointerId(i)
+                    val current = activePointers.get(pointerId) ?: continue
+                    if (!current.bounds.contains(event.getX(i), event.getY(i))) {
+                        if (repeatPointerId == pointerId) stopKeyRepeat()
+                        cancelPendingLongPress(pointerId)
+                        shiftPointers.remove(pointerId)
+                        activePointers.remove(pointerId)
+                        longPressTriggeredPointers.remove(pointerId)
+                        changed = true
+                    }
                 }
+                if (changed) invalidate()
                 return true
             }
+
+            MotionEvent.ACTION_POINTER_UP,
             MotionEvent.ACTION_UP -> {
-                val current = pressedKey
-                stopKeyRepeat()
-                cancelPendingLongPress()
-                if (current != null && !longPressTriggered && !current.repeatable &&
+                val pointerId = event.getPointerId(index)
+                val current = activePointers.get(pointerId)
+                val wasLongPressed = longPressTriggeredPointers.get(pointerId) == true
+
+                if (repeatPointerId == pointerId) stopKeyRepeat()
+                cancelPendingLongPress(pointerId)
+                shiftPointers.remove(pointerId)
+                activePointers.remove(pointerId)
+                longPressTriggeredPointers.remove(pointerId)
+
+                if (current != null && !wasLongPressed && !current.repeatable &&
                     (current.hint != null || current.action == KeyAction.MODE_SYMBOLS_1)
                 ) {
                     handleKeyPress(current)
                 }
-                pressedKey = null
                 invalidate()
                 return true
             }
+
             MotionEvent.ACTION_CANCEL -> {
                 stopKeyRepeat()
-                cancelPendingLongPress()
-                pressedKey = null
+                cancelAllLongPresses()
+                activePointers.clear()
+                longPressTriggeredPointers.clear()
+                shiftPointers.clear()
                 invalidate()
                 return true
             }
@@ -507,12 +584,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 val dy = event.rawY - dragStartY
                 when (dragTarget) {
                     DragTarget.TOP_HANDLE -> {
-                        // Dragging up (negative dy) increases height
                         val deltaScale = -dy / (220f * density)
                         heightScale = dragStartScale + deltaScale
                     }
                     DragTarget.BOTTOM_HANDLE -> {
-                        // Dragging up (negative dy) increases bottom offset
                         val deltaDp = -dy / density
                         bottomOffsetDp = dragStartBottomDp + deltaDp
                     }
@@ -531,8 +606,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         stopKeyRepeat()
-        cancelPendingLongPress()
-        pressedKey = null
+        cancelAllLongPresses()
+        activePointers.clear()
+        longPressTriggeredPointers.clear()
+        shiftPointers.clear()
         super.onDetachedFromWindow()
     }
 
@@ -552,6 +629,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeyAction.ENTER -> listener?.onKeyEvent(KeyEvent.KEYCODE_ENTER)
             KeyAction.SPACE -> listener?.onText(" ")
             KeyAction.KEY_EVENT -> listener?.onKeyEvent(key.keyCode)
+            KeyAction.OPEN_RESIZE -> enterResizeMode()
             KeyAction.MODE_SYMBOLS_1 -> {
                 stopKeyRepeat()
                 mode = KeyboardMode.SYMBOLS_1
@@ -566,24 +644,24 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
             KeyAction.TEXT -> {
                 val raw = key.output ?: return
-                val out = if (isShifted && mode == KeyboardMode.ALPHA && raw.length == 1) {
+                val out = if (isEffectiveShiftActive() && mode == KeyboardMode.ALPHA && raw.length == 1) {
                     raw.uppercase()
                 } else {
                     raw
                 }
                 listener?.onText(out)
-                if (isShifted && mode == KeyboardMode.ALPHA) {
+                if (isShifted && shiftPointers.isEmpty() && mode == KeyboardMode.ALPHA) {
                     isShifted = false
                 }
             }
         }
     }
 
-    private fun scheduleLongPress(key: KeySpec) {
-        cancelPendingLongPress()
+    private fun scheduleLongPress(pointerId: Int, key: KeySpec) {
+        cancelPendingLongPress(pointerId)
         val runnable = Runnable {
-            if (pressedKey === key) {
-                longPressTriggered = true
+            if (activePointers.get(pointerId) === key) {
+                longPressTriggeredPointers.put(pointerId, true)
                 if (key.action == KeyAction.MODE_SYMBOLS_1) {
                     enterResizeMode()
                 } else if (key.hint != null) {
@@ -592,20 +670,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 invalidate()
             }
         }
-        longPressRunnable = runnable
+        longPressRunnables.put(pointerId, runnable)
         handler.postDelayed(runnable, LONG_PRESS_DELAY_MS)
     }
 
-    private fun cancelPendingLongPress() {
-        longPressRunnable?.let { handler.removeCallbacks(it) }
-        longPressRunnable = null
+    private fun cancelPendingLongPress(pointerId: Int) {
+        longPressRunnables.get(pointerId)?.let { handler.removeCallbacks(it) }
+        longPressRunnables.remove(pointerId)
     }
 
-    private fun startKeyRepeat(key: KeySpec) {
+    private fun cancelAllLongPresses() {
+        for (i in 0 until longPressRunnables.size()) {
+            handler.removeCallbacks(longPressRunnables.valueAt(i))
+        }
+        longPressRunnables.clear()
+    }
+
+    private fun startKeyRepeat(pointerId: Int, key: KeySpec) {
         stopKeyRepeat()
+        repeatPointerId = pointerId
         val runnable = object : Runnable {
             override fun run() {
-                if (pressedKey === key) {
+                if (activePointers.get(pointerId) === key) {
                     handleKeyPress(key)
                     handler.postDelayed(this, REPEAT_INTERVAL_MS)
                 }
@@ -618,6 +704,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun stopKeyRepeat() {
         repeatRunnable?.let { handler.removeCallbacks(it) }
         repeatRunnable = null
+        repeatPointerId = MotionEvent.INVALID_POINTER_ID
     }
 
     companion object {
@@ -628,5 +715,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
         const val MAX_HEIGHT_SCALE = 1.45f
         const val MIN_BOTTOM_OFFSET_DP = 0f
         const val MAX_BOTTOM_OFFSET_DP = 64f
+        const val WALLPAPER_FILE_NAME = "keyboard_bg.jpg"
     }
 }
