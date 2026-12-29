@@ -1,5 +1,6 @@
 package com.keyboard.app
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -40,7 +41,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private enum class KeyboardMode {
-        ALPHA, SYMBOLS_1, SYMBOLS_2
+        ALPHA, SYMBOLS_1, SYMBOLS_2, EMOJI, CLIPBOARD
     }
 
     private enum class KeyAction {
@@ -103,8 +104,17 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     // Top bar hit areas
     private val gearBtnRect = RectF()
+    private val clipboardBtnRect = RectF()
+    private val emojiBtnRect = RectF()
     private val toolbarResizeBtnRect = RectF()
     private val toolbarPrefsBtnRect = RectF()
+
+    // Lightweight in-memory clipboard history
+    private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    private val clipboardHistory = mutableListOf<String>()
+    private val clipboardItemRects = mutableListOf<RectF>()
+    private val clipboardBackRect = RectF()
+    private val clipboardClearRect = RectF()
 
     // Resize overlay state (resize.jpg)
     private var isResizeMode = false
@@ -267,10 +277,50 @@ class KeyboardLayoutView @JvmOverloads constructor(
         )
     )
 
+    private val emojiRows: List<List<KeySpec>> = listOf(
+        listOf(
+            KeySpec("😀", "😀"), KeySpec("😂", "😂"), KeySpec("🥹", "🥹"),
+            KeySpec("😊", "😊"), KeySpec("😍", "😍"), KeySpec("😘", "😘"),
+            KeySpec("😎", "😎"), KeySpec("🤔", "🤔"), KeySpec("😅", "😅"),
+            KeySpec("😭", "😭")
+        ),
+        listOf(
+            KeySpec("👍", "👍"), KeySpec("👎", "👎"), KeySpec("🙏", "🙏"),
+            KeySpec("👏", "👏"), KeySpec("🔥", "🔥"), KeySpec("❤️", "❤️"),
+            KeySpec("💯", "💯"), KeySpec("🎉", "🎉"), KeySpec("✨", "✨"),
+            KeySpec("🚀", "🚀")
+        ),
+        listOf(
+            KeySpec("😴", "😴"), KeySpec("🤯", "🤯"), KeySpec("🥳", "🥳"),
+            KeySpec("😡", "😡"), KeySpec("🤝", "🤝"), KeySpec("💪", "💪"),
+            KeySpec("🫡", "🫡"), KeySpec("🫶", "🫶"), KeySpec("⭐", "⭐"),
+            KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.4f, isSpecial = true, repeatable = true)
+        ),
+        listOf(
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.8f, isSpecial = true, isPill = true),
+            KeySpec(" ", " ", action = KeyAction.SPACE, weight = 5.0f),
+            KeySpec("↵", action = KeyAction.ENTER, weight = 1.8f, isSpecial = true, isPill = true)
+        )
+    )
+
     private fun currentRows(): List<List<KeySpec>> = when (mode) {
         KeyboardMode.ALPHA -> alphaRows
         KeyboardMode.SYMBOLS_1 -> symbols1Rows
         KeyboardMode.SYMBOLS_2 -> symbols2Rows
+        KeyboardMode.EMOJI -> emojiRows
+        KeyboardMode.CLIPBOARD -> alphaRows
+    }
+
+    private fun refreshClipboardHistory() {
+        val clip = clipboardManager.primaryClip ?: return
+        if (clip.itemCount == 0) return
+        val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim() ?: return
+        if (text.isNotEmpty() && !clipboardHistory.contains(text)) {
+            clipboardHistory.add(0, text)
+            if (clipboardHistory.size > 6) {
+                clipboardHistory.removeAt(clipboardHistory.lastIndex)
+            }
+        }
     }
 
     fun reloadWallpaper() {
@@ -369,6 +419,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         computeBoundsFor(alphaRows, w, h)
         computeBoundsFor(symbols1Rows, w, h)
         computeBoundsFor(symbols2Rows, w, h)
+        computeBoundsFor(emojiRows, w, h)
+        computeClipboardBounds(w, h)
         computeResizeBounds(w, h)
     }
 
@@ -376,15 +428,44 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val pad = 8f * density
         val btnH = 28f * density
         val top = (topBarHeightPx - btnH) / 2f + 2f * density
-        val gearSize = 32f * density
+        val iconSize = 34f * density
+        val gap = 8f * density
 
-        gearBtnRect.set(pad, top, pad + gearSize, top + btnH)
+        gearBtnRect.set(pad, top, pad + iconSize, top + btnH)
+        clipboardBtnRect.set(gearBtnRect.right + gap, top, gearBtnRect.right + gap + iconSize, top + btnH)
+        emojiBtnRect.set(clipboardBtnRect.right + gap, top, clipboardBtnRect.right + gap + iconSize, top + btnH)
 
         val resizeW = 86f * density
         val prefsW = 104f * density
-        val gap = 8f * density
-        toolbarResizeBtnRect.set(gearBtnRect.right + gap, top, gearBtnRect.right + gap + resizeW, top + btnH)
+        toolbarResizeBtnRect.set(emojiBtnRect.right + gap, top, emojiBtnRect.right + gap + resizeW, top + btnH)
         toolbarPrefsBtnRect.set(toolbarResizeBtnRect.right + gap, top, toolbarResizeBtnRect.right + gap + prefsW, top + btnH)
+    }
+
+    private fun computeClipboardBounds(totalWidth: Float, totalHeight: Float) {
+        clipboardItemRects.clear()
+        val pad = 10f * density
+        val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
+        val footerH = 40f * density
+        val footerTop = totalHeight - bottomPad - footerH
+        val btnW = 92f * density
+        clipboardBackRect.set(pad, footerTop, pad + btnW, footerTop + footerH)
+        clipboardClearRect.set(totalWidth - pad - btnW, footerTop, totalWidth - pad, footerTop + footerH)
+
+        val listTop = topPaddingPx + 4f * density
+        val listBottom = footerTop - 8f * density
+        val cols = 2
+        val rows = 3
+        val gap = 8f * density
+        val cellW = (totalWidth - pad * 2 - gap * (cols - 1)) / cols
+        val cellH = ((listBottom - listTop - gap * (rows - 1)) / rows).coerceAtLeast(36f * density)
+
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val left = pad + c * (cellW + gap)
+                val top = listTop + r * (cellH + gap)
+                clipboardItemRects.add(RectF(left, top, left + cellW, top + cellH))
+            }
+        }
     }
 
     private fun computeBoundsFor(rows: List<List<KeySpec>>, totalWidth: Float, totalHeight: Float) {
@@ -465,8 +546,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val activePressedColor = if (hasDynamicPalette) dynPressedColor else colorPressed
         val activeShiftColor = if (hasDynamicPalette) dynActiveColor else colorActive
 
-        // Draw top utility bar (⚙ gear button + expandable Resize & Preferences)
+        // Draw top utility bar (⚙ gear, 📋 clipboard, 😊 emoji, + expandable Resize & Preferences)
         drawTopBar(canvas, activeSpecialColor, activeShiftColor)
+
+        if (mode == KeyboardMode.CLIPBOARD) {
+            drawClipboardPanel(canvas, activeKeyColor, activeSpecialColor)
+            if (isResizeMode) {
+                drawResizeOverlay(canvas, activeSpecialColor)
+            }
+            return
+        }
 
         val shiftActive = isEffectiveShiftActive() && mode == KeyboardMode.ALPHA
 
@@ -522,14 +611,22 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private fun drawTopBar(canvas: Canvas, specialColor: Int, activeColor: Int) {
         val gearR = gearBtnRect.height() / 2f
-        bgPaint.color = if (isToolbarExpanded) activeColor else specialColor
-        canvas.drawRoundRect(gearBtnRect, gearR, gearR, bgPaint)
-
         textPaint.color = colorText
         textPaint.textSize = 15f * scaledDensity
         val fm = textPaint.fontMetrics
         val baseline = -(fm.ascent + fm.descent) / 2f
+
+        bgPaint.color = if (isToolbarExpanded) activeColor else specialColor
+        canvas.drawRoundRect(gearBtnRect, gearR, gearR, bgPaint)
         canvas.drawText("⚙", gearBtnRect.centerX(), gearBtnRect.centerY() + baseline, textPaint)
+
+        bgPaint.color = if (mode == KeyboardMode.CLIPBOARD) activeColor else specialColor
+        canvas.drawRoundRect(clipboardBtnRect, gearR, gearR, bgPaint)
+        canvas.drawText("📋", clipboardBtnRect.centerX(), clipboardBtnRect.centerY() + baseline, textPaint)
+
+        bgPaint.color = if (mode == KeyboardMode.EMOJI) activeColor else specialColor
+        canvas.drawRoundRect(emojiBtnRect, gearR, gearR, bgPaint)
+        canvas.drawText("😊", emojiBtnRect.centerX(), emojiBtnRect.centerY() + baseline, textPaint)
 
         if (isToolbarExpanded) {
             textPaint.textSize = barTextSizePx
@@ -543,6 +640,37 @@ class KeyboardLayoutView @JvmOverloads constructor(
             canvas.drawRoundRect(toolbarPrefsBtnRect, gearR, gearR, bgPaint)
             canvas.drawText("Preferences", toolbarPrefsBtnRect.centerX(), toolbarPrefsBtnRect.centerY() + barBaseline, textPaint)
         }
+    }
+
+    private fun drawClipboardPanel(canvas: Canvas, keyColor: Int, specialColor: Int) {
+        textPaint.textSize = barTextSizePx
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+
+        if (clipboardHistory.isEmpty()) {
+            textPaint.color = colorHint
+            canvas.drawText("Clipboard is empty", width / 2f, height / 2f, textPaint)
+        } else {
+            for (i in clipboardHistory.indices) {
+                if (i >= clipboardItemRects.size) break
+                val rect = clipboardItemRects[i]
+                bgPaint.color = keyColor
+                canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+                val raw = clipboardHistory[i].replace("\n", " ")
+                val preview = if (raw.length > 22) raw.take(22) + "…" else raw
+                textPaint.color = colorText
+                canvas.drawText(preview, rect.centerX(), rect.centerY() + baseline, textPaint)
+            }
+        }
+
+        val btnR = clipboardBackRect.height() / 2f
+        bgPaint.color = specialColor
+        textPaint.color = colorText
+        canvas.drawRoundRect(clipboardBackRect, btnR, btnR, bgPaint)
+        canvas.drawText("ABC", clipboardBackRect.centerX(), clipboardBackRect.centerY() + baseline, textPaint)
+
+        canvas.drawRoundRect(clipboardClearRect, btnR, btnR, bgPaint)
+        canvas.drawText("Clear", clipboardClearRect.centerX(), clipboardClearRect.centerY() + baseline, textPaint)
     }
 
     private fun drawResizeOverlay(canvas: Canvas, btnBgColor: Int) {
@@ -600,6 +728,27 @@ class KeyboardLayoutView @JvmOverloads constructor(
                         invalidate()
                         return true
                     }
+                    if (clipboardBtnRect.contains(x, y)) {
+                        stopKeyRepeat()
+                        cancelAllLongPresses()
+                        isToolbarExpanded = false
+                        if (mode == KeyboardMode.CLIPBOARD) {
+                            mode = KeyboardMode.ALPHA
+                        } else {
+                            refreshClipboardHistory()
+                            mode = KeyboardMode.CLIPBOARD
+                        }
+                        invalidate()
+                        return true
+                    }
+                    if (emojiBtnRect.contains(x, y)) {
+                        stopKeyRepeat()
+                        cancelAllLongPresses()
+                        isToolbarExpanded = false
+                        mode = if (mode == KeyboardMode.EMOJI) KeyboardMode.ALPHA else KeyboardMode.EMOJI
+                        invalidate()
+                        return true
+                    }
                     if (isToolbarExpanded && toolbarResizeBtnRect.contains(x, y)) {
                         enterResizeMode()
                         return true
@@ -609,6 +758,27 @@ class KeyboardLayoutView @JvmOverloads constructor(
                         invalidate()
                         listener?.onOpenSettings()
                         return true
+                    }
+                    return true
+                }
+
+                // Handle clipboard panel taps
+                if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.CLIPBOARD) {
+                    if (clipboardBackRect.contains(x, y)) {
+                        mode = KeyboardMode.ALPHA
+                        invalidate()
+                        return true
+                    }
+                    if (clipboardClearRect.contains(x, y)) {
+                        clipboardHistory.clear()
+                        invalidate()
+                        return true
+                    }
+                    for (i in clipboardHistory.indices) {
+                        if (i < clipboardItemRects.size && clipboardItemRects[i].contains(x, y)) {
+                            listener?.onText(clipboardHistory[i])
+                            return true
+                        }
                     }
                     return true
                 }
