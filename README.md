@@ -20,12 +20,6 @@ A lightweight, zero-bloat Android **Input Method Editor (IME)** designed specifi
   - Flat, rounded keys with subtle elevation shadows and a blue accent `ENTER` key.
   - Automatically follows system **Light / Dark Mode**.
   - Centered tablet-ergonomic layout so keys don't over-stretch on wide screens.
-- **Special Keys & Symbol Layers**
-  - Full QWERTY + number row (`1–0`), `TAB`, `SHIFT`, `DEL` (with safe key repeat), `ENTER`, `SPACE`, and `←` / `→` arrow keys.
-  - `?123` layer: `@ # $ _ & - + ( ) / * " ' : ; ! ? \ = ~ ` | % ^ < > [ ]`
-  - `=\<` layer: `€ £ ¥ ¢ ° ÷ × § • √ { } [ ] © ® ™ ✓ π — – « » ¿ ¡ ± ≠ ≈`
-- **Resizable Height**
-  - Adjustable keyboard height slider (**75% – 145%**) in **Settings**.
 
 ---
 
