@@ -6,6 +6,8 @@
     <string name="settings_title">Minimal Keyboard Settings</string>
     <string name="pref_auto_hide_title">Auto-hide on physical keyboard</string>
     <string name="pref_auto_hide_summary">Hide the virtual keyboard whenever a USB or Bluetooth keyboard is connected.</string>
+    <string name="pref_height_title">Keyboard height</string>
+    <string name="pref_height_value">%1$d%%</string>
     <string name="status_connected">Physical keyboard: Connected</string>
     <string name="status_disconnected">Physical keyboard: Not detected</string>
 </resources>

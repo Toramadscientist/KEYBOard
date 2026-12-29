@@ -36,8 +36,14 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
         val view = root.findViewById<KeyboardLayoutView>(R.id.keyboard_view)
         view.listener = this
+        view.heightScale = getSavedHeightScale()
         keyboardView = view
         return root
+    }
+
+    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        keyboardView?.heightScale = getSavedHeightScale()
     }
 
     override fun onEvaluateFullscreenMode(): Boolean {
@@ -86,8 +92,21 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         return prefs.getBoolean(KEY_AUTO_HIDE, true)
     }
 
+    private fun getSavedHeightScale(): Float {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val percent = prefs.getInt(KEY_HEIGHT_PERCENT, DEFAULT_HEIGHT_PERCENT)
+        return (percent / 100f).coerceIn(
+            KeyboardLayoutView.MIN_HEIGHT_SCALE,
+            KeyboardLayoutView.MAX_HEIGHT_SCALE
+        )
+    }
+
     companion object {
         const val PREFS_NAME = "minimal_keyboard_prefs"
         const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
+        const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
+        const val DEFAULT_HEIGHT_PERCENT = 100
+        const val MIN_HEIGHT_PERCENT = 75
+        const val MAX_HEIGHT_PERCENT = 145
     }
 }
