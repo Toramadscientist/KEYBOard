@@ -38,7 +38,6 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.listener = this
         view.heightScale = getSavedHeightScale()
         view.bottomOffsetDp = getSavedBottomOffsetDp()
-        view.isResizeLocked = getSavedResizeLocked()
         view.reloadWallpaper()
         keyboardView = view
         return root
@@ -48,7 +47,6 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         super.onStartInputView(info, restarting)
         keyboardView?.heightScale = getSavedHeightScale()
         keyboardView?.bottomOffsetDp = getSavedBottomOffsetDp()
-        keyboardView?.isResizeLocked = getSavedResizeLocked()
         keyboardView?.reloadWallpaper()
     }
 
@@ -93,7 +91,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
-    override fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float, resizeLocked: Boolean) {
+    override fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val percent = (heightScale * 100f).toInt().coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
         prefs.edit()
@@ -102,13 +100,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
                 KeyboardLayoutView.MIN_BOTTOM_OFFSET_DP,
                 KeyboardLayoutView.MAX_BOTTOM_OFFSET_DP
             ))
-            .putBoolean(KEY_RESIZE_LOCKED, resizeLocked)
             .apply()
-    }
-
-    private fun getSavedResizeLocked(): Boolean {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_RESIZE_LOCKED, false)
     }
 
     override fun onOpenSettings() {
@@ -145,7 +137,6 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
         const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
         const val KEY_BOTTOM_OFFSET_DP = "keyboard_bottom_offset_dp"
-        const val KEY_RESIZE_LOCKED = "keyboard_resize_locked"
         const val DEFAULT_HEIGHT_PERCENT = 100
         const val MIN_HEIGHT_PERCENT = 75
         const val MAX_HEIGHT_PERCENT = 145

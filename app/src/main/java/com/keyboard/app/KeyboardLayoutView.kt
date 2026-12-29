@@ -36,7 +36,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         fun onText(text: String)
         fun onDelete()
         fun onKeyEvent(keyCode: Int)
-        fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float, resizeLocked: Boolean) {}
+        fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {}
         fun onOpenSettings() {}
     }
 
@@ -118,7 +118,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     // Resize overlay state (resize.jpg)
     private var isResizeMode = false
-    var isResizeLocked = false
     private var dragTarget = DragTarget.NONE
     private var dragStartY = 0f
     private var dragStartScale = 1.0f
@@ -129,7 +128,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val bottomHandleRect = RectF()
     private val resetBtnRect = RectF()
     private val doneBtnRect = RectF()
-    private val lockBtnRect = RectF()
     private val centerIconRect = RectF()
 
     // Custom wallpaper photo + dynamically extracted palette
@@ -287,44 +285,22 @@ class KeyboardLayoutView @JvmOverloads constructor(
         "🫡","🤐","🤨","😐","😑","😶","😏","😒","🙄","😬",
         "😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮",
         "🥵","🥶","🥴","😵","🤯","🤠","🥳","🥸","😎","🤓",
-        "🧐","😕","😟","🙁","☹️","😮","😯","😲","😳","🥺",
-        "🥹","😦","😧","😨","😰","😥","😢","😭","😱","😖",
-        "😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬",
-        "😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽",
-        "👾","🤖","😺","😸","😹","😻","😼","😽","🙀","😿",
+        "😕","😟","🙁","😮","😯","😲","😳","🥺","🥹","😦",
+        "😨","😰","😥","😢","😭","😱","😖","😣","😞","😓",
+        "😩","😫","🥱","😤","😡","😠","🤬","💀","💩","🤡",
         // Gestures & People
         "👍","👎","👌","🤌","🤏","✌️","🤞","🤟","🤘","🤙",
-        "👈","👉","👆","👇","☝️","✋","🤚","🖐️","🖖","👋",
-        "👏","🙌","🫶","🤝","🙏","✍️","💪","🦾","🦵","🦶",
-        "👂","👃","👀","👁️","👅","👄","💋","🧠","🫀","🫂",
-        "👶","🧒","👦","👧","🧑","👨","👩","🧓","👴","👵",
+        "👈","👉","👆","👇","☝️","✋","🤚","👋","👏","🙌",
+        "🫶","🤝","🙏","✍️","💪","🦾","👀","🧠","🫀","🫂",
         // Hearts & Symbols
-        "❤️","🧡","💛","💚","💙","💜","🤎","🖤","🤍","💔",
-        "❤️‍🔥","❤️‍🩹","❣️","💕","💞","💓","💗","💖","💘","💝",
-        "✨","⭐","🌟","💫","🔥","💯","💢","💥","💦","💨",
-        "🎉","🎊","🎈","🎁","🎀","🏆","🥇","🥈","🥉","🏅",
-        "⚽","🏀","🏈","⚾","🎾","🏐","🏓","🏸","🎯","🎮",
-        // Food & Drink
-        "🍎","🍊","🍋","🍌","🍉","🍇","🍓","🍒","🍑","🥭",
-        "🍍","🥥","🥑","🍅","🥕","🌽","🍞","🥐","🧀","🥚",
-        "🍕","🍔","🍟","🌭","🥪","🌮","🍜","🍝","🍣","🍱",
-        "🍩","🍪","🎂","🍰","🧁","🍫","🍬","🍦","☕","🍵",
-        "🧃","🥤","🧋","🍺","🍷","🥂","🍾","🧊","🍿","🥗",
-        // Nature, Weather & Animals
-        "🌞","🌝","🌙","⭐","🌈","☀️","🌤️","⛅","☁️","🌧️",
-        "⛈️","🌩️","❄️","☃️","💨","🌪️","🌊","💧","🔥","🌱",
-        "🌸","🌺","🌻","🌹","🌷","🌼","🍀","🍁","🍂","🌴",
-        "🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼","🐨","🐯",
-        "🦁","🐮","🐷","🐸","🐵","🐔","🐧","🐦","🦅","🦉",
-        "🐺","🐴","🦄","🐝","🦋","🐞","🐢","🐍","🐙","🐳",
-        // Travel, Objects & Tech
-        "🚗","🚕","🚙","🚌","🏎️","🚓","🚑","🚒","🚲","🛵",
-        "✈️","🚀","🛸","🚁","⛵","🚢","🏠","🏢","🏫","🏥",
-        "💡","🔦","🕯️","📱","💻","⌨️","🖥️","🖨️","🖱️","🎧",
-        "📷","📹","🎬","📺","📻","⏰","⌛","🔋","🔌","📡",
-        "🔒","🔓","🔑","🗝️","🔨","🛠️","⚙️","🧲","💊","🩹",
-        "📌","📍","📎","✂️","✏️","📝","📖","📚","💰","💳",
-        "✅","❌","⚠️","❓","❗","🔔","🔕","🎵","🎶","🏁"
+        "❤️","🧡","💛","💚","💙","💜","🖤","🤍","💔","❤️‍🔥",
+        "💕","💞","💓","💗","💖","💘","✨","⭐","🌟","💫",
+        "🔥","💯","⚡","💥","🎉","🎊","🎈","🎁","🏆","🥇",
+        // Food, Nature & Objects
+        "☕","🍵","🍕","🍔","🍟","🍜","🍣","🍩","🍰","🍫",
+        "🌞","🌙","🌈","☁️","🌧️","❄️","🌸","🌹","🍀","🌴",
+        "🐶","🐱","🐼","🦊","🦁","🐸","🐧","🦋","🐝","🚀",
+        "💡","📌","📎","🔒","🔑","📱","💻","⌨️","🎧","🎮"
     )
 
     private var emojiScrollY = 0f
@@ -566,16 +542,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
         bottomHandleRect.set(cx - handleW / 2f, borderRect.bottom - 13f * density, cx + handleW / 2f, borderRect.bottom - 13f * density + handleH)
 
         val cy = borderRect.centerY()
-        val btnW = 104f * density
+        val btnW = 112f * density
         val btnH = 42f * density
         val iconR = 20f * density
-        val gap = 12f * density
+        val gap = 14f * density
 
         centerIconRect.set(cx - iconR, cy - iconR, cx + iconR, cy + iconR)
         resetBtnRect.set(centerIconRect.left - gap - btnW, cy - btnH / 2f, centerIconRect.left - gap, cy + btnH / 2f)
         doneBtnRect.set(centerIconRect.right + gap, cy - btnH / 2f, centerIconRect.right + gap + btnW, cy + btnH / 2f)
-        val lockW = 92f * density
-        lockBtnRect.set(cx - lockW / 2f, centerIconRect.bottom + 14f * density, cx + lockW / 2f, centerIconRect.bottom + 14f * density + 36f * density)
     }
 
     private fun isKeyPressed(key: KeySpec): Boolean {
@@ -658,11 +632,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     else -> key.label
                 }
 
-                val dpiScale = 0.85f + (heightScale - 1f) * 0.45f
                 textPaint.textSize = when {
-                    key.action == KeyAction.SPACE -> spaceTextSizePx * dpiScale
-                    displayLabel.length > 1 -> secondaryTextSizePx * dpiScale
-                    else -> primaryTextSizePx * dpiScale
+                    key.action == KeyAction.SPACE -> spaceTextSizePx
+                    displayLabel.length > 1 -> secondaryTextSizePx
+                    else -> primaryTextSizePx
                 }
                 textPaint.color = if (isShiftKeyActive) colorActiveText else colorText
 
@@ -832,15 +805,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         canvas.drawRoundRect(doneBtnRect, btnR, btnR, bgPaint)
         canvas.drawText("✓  Selesai", doneBtnRect.centerX(), doneBtnRect.centerY() + btnBaseline, textPaint)
-
-        // Lock / Unlock toggle button
-        val lockR = lockBtnRect.height() / 2f
-        bgPaint.color = if (isResizeLocked) accent else if (hasDynamicPalette) btnBgColor else colorResizeBtnBg
-        canvas.drawRoundRect(lockBtnRect, lockR, lockR, bgPaint)
-        textPaint.color = if (isResizeLocked) colorActiveText else colorResizeBtnText
-        textPaint.textSize = 13f * scaledDensity
-        val lockLabel = if (isResizeLocked) "🔒 Locked" else "🔓 Lock"
-        canvas.drawText(lockLabel, lockBtnRect.centerX(), lockBtnRect.centerY() + btnBaseline, textPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -1039,25 +1003,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val touchSlop = 32f * density
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (lockBtnRect.contains(event.x, event.y)) {
-                    isResizeLocked = !isResizeLocked
-                    invalidate()
-                    return true
-                }
                 if (resetBtnRect.contains(event.x, event.y)) {
-                    if (!isResizeLocked) {
-                        heightScale = 1.0f
-                        bottomOffsetDp = 0f
-                    }
+                    heightScale = 1.0f
+                    bottomOffsetDp = 0f
                     return true
                 }
                 if (doneBtnRect.contains(event.x, event.y)) {
                     isResizeMode = false
-                    listener?.onResizeFinished(heightScale, bottomOffsetDp, isResizeLocked)
+                    listener?.onResizeFinished(heightScale, bottomOffsetDp)
                     invalidate()
-                    return true
-                }
-                if (isResizeLocked) {
                     return true
                 }
                 if (abs(event.y - topHandleRect.centerY()) <= touchSlop) {
