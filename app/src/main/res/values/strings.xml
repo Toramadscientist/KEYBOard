@@ -35,6 +35,7 @@
 
     <!-- Layout & Size -->
     <string name="pref_height_title">Keyboard height</string>
+    <string name="pref_width_title">Keyboard width</string>
     <string name="pref_height_value">%1$d%%</string>
     <string name="pref_font_size_title">Key font size</string>
     <string name="pref_topbar_size_title">Top bar icon size</string>
@@ -51,7 +52,13 @@
     <string name="sound_style_soft">Soft Pop</string>
     <string name="sound_style_typewriter">Typewriter</string>
     <string name="sound_style_mech">Mechanical</string>
+    <string name="sound_style_custom">Custom Uploaded Sound</string>
+    <string name="pref_sound_upload">Upload Sound</string>
+    <string name="pref_sound_clear">Clear Sound</string>
     <string name="pref_sound_volume_title">Sound volume</string>
+    <string name="setup_enable_first_toast">Please enable KEYBOard in System Settings first, then tap Set Default Keyboard.</string>
+    <string name="sound_uploaded_toast">Custom click sound saved!</string>
+    <string name="sound_cleared_toast">Custom click sound removed.</string>
     <string name="pref_haptic_title">Key vibration (haptic)</string>
     <string name="pref_haptic_summary">Subtle vibration feedback when pressing keys.</string>
     <string name="pref_vib_strength_title">Vibration strength</string>

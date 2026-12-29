@@ -69,13 +69,14 @@ object KeyboardIcons {
 
     fun drawTranslate(canvas: Canvas, cx: Float, cy: Float, d: Float, color: Int) {
         strokePaint.color = color
-        strokePaint.strokeWidth = 1.5f * d
-        // Minimalist globe + swap arrows
-        val r = 6.6f * d
+        strokePaint.strokeWidth = 1.55f * d
+        // Crisp "A <-> 文" / globe-translate vector
+        val r = 6.5f * d
         canvas.drawCircle(cx, cy, r, strokePaint)
-        rect.set(cx - 3.0f * d, cy - r, cx + 3.0f * d, cy + r)
+        rect.set(cx - 2.8f * d, cy - r, cx + 2.8f * d, cy + r)
         canvas.drawOval(rect, strokePaint)
-        canvas.drawLine(cx - r, cy, cx + r, cy, strokePaint)
+        canvas.drawLine(cx - r, cy - 2.0f * d, cx + r, cy - 2.0f * d, strokePaint)
+        canvas.drawLine(cx - r, cy + 2.0f * d, cx + r, cy + 2.0f * d, strokePaint)
     }
 
     fun drawEditCursor(canvas: Canvas, cx: Float, cy: Float, d: Float, color: Int) {
@@ -215,11 +216,12 @@ object KeyboardIcons {
     fun drawResize(canvas: Canvas, cx: Float, cy: Float, d: Float, color: Int) {
         strokePaint.color = color
         strokePaint.strokeWidth = 1.6f * d
-        canvas.drawLine(cx, cy - 6f * d, cx, cy + 6f * d, strokePaint)
-        canvas.drawLine(cx, cy - 6f * d, cx - 2.6f * d, cy - 3.4f * d, strokePaint)
-        canvas.drawLine(cx, cy - 6f * d, cx + 2.6f * d, cy - 3.4f * d, strokePaint)
-        canvas.drawLine(cx, cy + 6f * d, cx - 2.6f * d, cy + 3.4f * d, strokePaint)
-        canvas.drawLine(cx, cy + 6f * d, cx + 2.6f * d, cy + 3.4f * d, strokePaint)
+        // Frame + diagonal resize arrows
+        rect.set(cx - 6.2f * d, cy - 5.2f * d, cx + 6.2f * d, cy + 5.2f * d)
+        canvas.drawRoundRect(rect, 1.8f * d, 1.8f * d, strokePaint)
+        canvas.drawLine(cx - 3.2f * d, cy + 2.4f * d, cx + 3.2f * d, cy - 2.4f * d, strokePaint)
+        canvas.drawLine(cx + 0.6f * d, cy - 2.4f * d, cx + 3.2f * d, cy - 2.4f * d, strokePaint)
+        canvas.drawLine(cx + 3.2f * d, cy - 2.4f * d, cx + 3.2f * d, cy + 0.2f * d, strokePaint)
     }
 
     fun drawMenuTileIcon(canvas: Canvas, id: String, cx: Float, cy: Float, d: Float, color: Int) {
@@ -230,36 +232,54 @@ object KeyboardIcons {
             "voice" -> drawMic(canvas, cx, cy, d, color)
             "resize" -> drawResize(canvas, cx, cy, d, color)
             "settings" -> drawGear(canvas, cx, cy, d, color)
-            "lang" -> drawTranslate(canvas, cx, cy, d, color)
+            "lang" -> {
+                strokePaint.color = color
+                strokePaint.strokeWidth = 1.55f * d
+                val r = 6.5f * d
+                canvas.drawCircle(cx, cy, r, strokePaint)
+                canvas.drawLine(cx - r, cy, cx + r, cy, strokePaint)
+                canvas.drawLine(cx, cy - r, cx, cy + r, strokePaint)
+            }
             "numpad", "numrow", "fn" -> {
                 strokePaint.color = color
                 strokePaint.strokeWidth = 1.5f * d
-                rect.set(cx - 7f * d, cy - 5.5f * d, cx + 7f * d, cy + 5.5f * d)
+                rect.set(cx - 6.8f * d, cy - 5.2f * d, cx + 6.8f * d, cy + 5.2f * d)
                 canvas.drawRoundRect(rect, 2f * d, 2f * d, strokePaint)
-                canvas.drawLine(cx - 2.5f * d, cy - 2f * d, cx - 2.5f * d, cy + 2.5f * d, strokePaint)
-                canvas.drawLine(cx + 2.5f * d, cy - 2f * d, cx + 2.5f * d, cy + 2.5f * d, strokePaint)
+                canvas.drawLine(cx - 2.2f * d, cy - 5.2f * d, cx - 2.2f * d, cy + 5.2f * d, strokePaint)
+                canvas.drawLine(cx + 2.2f * d, cy - 5.2f * d, cx + 2.2f * d, cy + 5.2f * d, strokePaint)
+                canvas.drawLine(cx - 6.8f * d, cy, cx + 6.8f * d, cy, strokePaint)
             }
             "sound" -> {
                 strokePaint.color = color
                 strokePaint.strokeWidth = 1.6f * d
                 path.reset()
-                path.moveTo(cx - 5f * d, cy - 2f * d)
-                path.lineTo(cx - 2f * d, cy - 2f * d)
-                path.lineTo(cx + 2f * d, cy - 5.5f * d)
-                path.lineTo(cx + 2f * d, cy + 5.5f * d)
-                path.lineTo(cx - 2f * d, cy + 2f * d)
-                path.lineTo(cx - 5f * d, cy + 2f * d)
+                path.moveTo(cx - 5.2f * d, cy - 2.2f * d)
+                path.lineTo(cx - 2.0f * d, cy - 2.2f * d)
+                path.lineTo(cx + 2.2f * d, cy - 5.5f * d)
+                path.lineTo(cx + 2.2f * d, cy + 5.5f * d)
+                path.lineTo(cx - 2.0f * d, cy + 2.2f * d)
+                path.lineTo(cx - 5.2f * d, cy + 2.2f * d)
                 path.close()
                 canvas.drawPath(path, strokePaint)
-                rect.set(cx + 2.5f * d, cy - 3.5f * d, cx + 6.5f * d, cy + 3.5f * d)
+                rect.set(cx + 2.8f * d, cy - 3.5f * d, cx + 6.6f * d, cy + 3.5f * d)
                 canvas.drawArc(rect, -55f, 110f, false, strokePaint)
             }
-            "onehand", "glide" -> {
+            "onehand" -> {
+                strokePaint.color = color
+                strokePaint.strokeWidth = 1.55f * d
+                rect.set(cx - 5.0f * d, cy - 6.5f * d, cx + 5.0f * d, cy + 6.5f * d)
+                canvas.drawRoundRect(rect, 1.8f * d, 1.8f * d, strokePaint)
+                rect.set(cx - 2.6f * d, cy - 1.5f * d, cx + 3.5f * d, cy + 4.2f * d)
+                canvas.drawRoundRect(rect, 1.0f * d, 1.0f * d, strokePaint)
+            }
+            "glide" -> {
                 strokePaint.color = color
                 strokePaint.strokeWidth = 1.6f * d
-                rect.set(cx - 6f * d, cy - 5f * d, cx + 6f * d, cy + 5f * d)
-                canvas.drawRoundRect(rect, 2f * d, 2f * d, strokePaint)
-                canvas.drawLine(cx - 3f * d, cy + 2.5f * d, cx + 3f * d, cy + 2.5f * d, strokePaint)
+                canvas.drawLine(cx - 6.5f * d, cy, cx + 6.5f * d, cy, strokePaint)
+                canvas.drawLine(cx - 6.5f * d, cy, cx - 3.5f * d, cy - 2.8f * d, strokePaint)
+                canvas.drawLine(cx - 6.5f * d, cy, cx - 3.5f * d, cy + 2.8f * d, strokePaint)
+                canvas.drawLine(cx + 6.5f * d, cy, cx + 3.5f * d, cy - 2.8f * d, strokePaint)
+                canvas.drawLine(cx + 6.5f * d, cy, cx + 3.5f * d, cy + 2.8f * d, strokePaint)
             }
             else -> drawGear(canvas, cx, cy, d, color)
         }

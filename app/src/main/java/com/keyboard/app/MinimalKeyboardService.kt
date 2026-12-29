@@ -61,6 +61,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
     private fun applySavedPreferences(view: KeyboardLayoutView) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         view.heightScale = getSavedHeightScale()
+        view.widthScale = getSavedWidthScale()
         view.bottomOffsetDp = getSavedBottomOffsetDp()
         view.showNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false)
         view.hapticEnabled = prefs.getBoolean(KEY_HAPTIC, false)
@@ -75,6 +76,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.soundStyleId = prefs.getInt(KEY_SOUND_STYLE, 0)
         view.soundVolume = prefs.getInt(KEY_SOUND_VOLUME, 50)
         view.vibStrengthId = prefs.getInt(KEY_VIB_STRENGTH, 1)
+        view.reloadCustomSound()
         view.showFnKeysRow = prefs.getBoolean(KEY_FN_ROW_ENABLED, false)
         val langCode = prefs.getString(KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
         view.setKeyboardLanguage(
@@ -160,11 +162,13 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         ic.commitText(text, 1)
     }
 
-    override fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {
+    override fun onResizeFinished(heightScale: Float, widthScale: Float, bottomOffsetDp: Float) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val percent = (heightScale * 100f).toInt().coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
+        val hPercent = (heightScale * 100f).toInt().coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
+        val wPercent = (widthScale * 100f).toInt().coerceIn(MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT)
         prefs.edit()
-            .putInt(KEY_HEIGHT_PERCENT, percent)
+            .putInt(KEY_HEIGHT_PERCENT, hPercent)
+            .putInt(KEY_WIDTH_PERCENT, wPercent)
             .putFloat(KEY_BOTTOM_OFFSET_DP, bottomOffsetDp.coerceIn(
                 KeyboardLayoutView.MIN_BOTTOM_OFFSET_DP,
                 KeyboardLayoutView.MAX_BOTTOM_OFFSET_DP
@@ -242,6 +246,15 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         )
     }
 
+    private fun getSavedWidthScale(): Float {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val percent = prefs.getInt(KEY_WIDTH_PERCENT, 100)
+        return (percent / 100f).coerceIn(
+            KeyboardLayoutView.MIN_WIDTH_SCALE,
+            KeyboardLayoutView.MAX_WIDTH_SCALE
+        )
+    }
+
     private fun getSavedBottomOffsetDp(): Float {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getFloat(KEY_BOTTOM_OFFSET_DP, 0f).coerceIn(
@@ -254,7 +267,10 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val PREFS_NAME = "minimal_keyboard_prefs"
         const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
         const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
+        const val KEY_WIDTH_PERCENT = "keyboard_width_percent"
         const val KEY_BOTTOM_OFFSET_DP = "keyboard_bottom_offset_dp"
+        const val MIN_WIDTH_PERCENT = 70
+        const val MAX_WIDTH_PERCENT = 100
         const val KEY_NUMBER_ROW = "show_number_row"
         const val KEY_HAPTIC = "haptic_feedback_enabled"
         const val KEY_KEY_PREVIEW = "key_press_preview_enabled"

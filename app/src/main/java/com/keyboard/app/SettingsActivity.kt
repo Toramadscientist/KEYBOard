@@ -14,6 +14,7 @@ import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import java.io.File
 
 /**
@@ -79,7 +80,12 @@ class SettingsActivity : Activity() {
         }
         setDefaultImeBtn.setOnClickListener {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showInputMethodPicker()
+            if (isImeEnabledInSystem(imm)) {
+                window.decorView.post { imm.showInputMethodPicker() }
+            } else {
+                Toast.makeText(this, R.string.setup_enable_first_toast, Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            }
         }
         autoHideSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_AUTO_HIDE, true)
         autoHideSwitch.setOnCheckedChangeListener { _, isChecked ->
@@ -89,6 +95,8 @@ class SettingsActivity : Activity() {
         // Page 2: Layout & Size
         val heightSeekBar = findViewById<SeekBar>(R.id.seekbar_height)
         val heightValueView = findViewById<TextView>(R.id.tv_height_value)
+        val widthSeekBar = findViewById<SeekBar>(R.id.seekbar_width)
+        val widthValueView = findViewById<TextView>(R.id.tv_width_value)
         val fontSeekBar = findViewById<SeekBar>(R.id.seekbar_font_size)
         val fontValueView = findViewById<TextView>(R.id.tv_font_value)
         val topBarSeekBar = findViewById<SeekBar>(R.id.seekbar_topbar_size)
@@ -116,6 +124,25 @@ class SettingsActivity : Activity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
+        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
+        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
+        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
+        widthSeekBar.max = maxW - minW
+        widthSeekBar.progress = savedWidth - minW
+        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
+        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val p = minW + progress
+                widthValueView.text = getString(R.string.pref_height_value, p)
+                if (fromUser) {
+                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
+                    previewView.widthScale = p / 100f
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
         val savedFont = prefs.getInt(MinimalKeyboardService.KEY_FONT_PERCENT, 100).coerceIn(80, 135)
         fontSeekBar.max = 55
         fontSeekBar.progress = savedFont - 80
@@ -127,6 +154,25 @@ class SettingsActivity : Activity() {
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_FONT_PERCENT, p).apply()
                     previewView.fontScale = p / 100f
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
+        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
+        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
+        widthSeekBar.max = maxW - minW
+        widthSeekBar.progress = savedWidth - minW
+        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
+        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val p = minW + progress
+                widthValueView.text = getString(R.string.pref_height_value, p)
+                if (fromUser) {
+                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
+                    previewView.widthScale = p / 100f
                 }
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -150,6 +196,25 @@ class SettingsActivity : Activity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
+        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
+        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
+        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
+        widthSeekBar.max = maxW - minW
+        widthSeekBar.progress = savedWidth - minW
+        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
+        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val p = minW + progress
+                widthValueView.text = getString(R.string.pref_height_value, p)
+                if (fromUser) {
+                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
+                    previewView.widthScale = p / 100f
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
         numberRowSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_NUMBER_ROW, false)
         numberRowSwitch.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(MinimalKeyboardService.KEY_NUMBER_ROW, isChecked).apply()
@@ -162,11 +227,15 @@ class SettingsActivity : Activity() {
         val soundStyleGroup = findViewById<RadioGroup>(R.id.rg_sound_style)
         val soundVolSeekBar = findViewById<SeekBar>(R.id.seekbar_sound_volume)
         val soundVolValue = findViewById<TextView>(R.id.tv_sound_volume)
+        val uploadSoundBtn = findViewById<Button>(R.id.btn_upload_sound)
+        val clearSoundBtn = findViewById<Button>(R.id.btn_clear_sound)
         val hapticSwitch = findViewById<Switch>(R.id.switch_haptic)
         val vibStrengthGroup = findViewById<RadioGroup>(R.id.rg_vib_strength)
 
         fun updateSoundControlsEnabled(enabled: Boolean) {
             soundVolSeekBar.isEnabled = enabled
+            uploadSoundBtn.isEnabled = enabled
+            clearSoundBtn.isEnabled = enabled
             for (i in 0 until soundStyleGroup.childCount) {
                 soundStyleGroup.getChildAt(i).isEnabled = enabled
             }
@@ -191,6 +260,7 @@ class SettingsActivity : Activity() {
                 1 -> R.id.rb_sound_soft
                 2 -> R.id.rb_sound_typewriter
                 3 -> R.id.rb_sound_mech
+                4 -> R.id.rb_sound_custom
                 else -> R.id.rb_sound_system
             }
         )
@@ -199,10 +269,25 @@ class SettingsActivity : Activity() {
                 R.id.rb_sound_soft -> 1
                 R.id.rb_sound_typewriter -> 2
                 R.id.rb_sound_mech -> 3
+                R.id.rb_sound_custom -> 4
                 else -> 0
             }
             prefs.edit().putInt(MinimalKeyboardService.KEY_SOUND_STYLE, style).apply()
             previewView.soundStyleId = style
+        }
+
+        uploadSoundBtn.setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "audio/*"
+            }
+            startActivityForResult(intent, REQUEST_PICK_SOUND)
+        }
+        clearSoundBtn.setOnClickListener {
+            val file = File(filesDir, SoundFeedback.CUSTOM_SOUND_FILE)
+            if (file.exists()) file.delete()
+            previewView.reloadCustomSound()
+            Toast.makeText(this, R.string.sound_cleared_toast, Toast.LENGTH_SHORT).show()
         }
 
         val savedVol = prefs.getInt(MinimalKeyboardService.KEY_SOUND_VOLUME, 50).coerceIn(10, 100)
@@ -216,6 +301,25 @@ class SettingsActivity : Activity() {
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_SOUND_VOLUME, vol).apply()
                     previewView.soundVolume = vol
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
+        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
+        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
+        widthSeekBar.max = maxW - minW
+        widthSeekBar.progress = savedWidth - minW
+        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
+        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val p = minW + progress
+                widthValueView.text = getString(R.string.pref_height_value, p)
+                if (fromUser) {
+                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
+                    previewView.widthScale = p / 100f
                 }
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -278,6 +382,25 @@ class SettingsActivity : Activity() {
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_WALLPAPER_DIM, progress).apply()
                     previewView.wallpaperDim = progress
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
+        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
+        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
+        widthSeekBar.max = maxW - minW
+        widthSeekBar.progress = savedWidth - minW
+        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
+        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val p = minW + progress
+                widthValueView.text = getString(R.string.pref_height_value, p)
+                if (fromUser) {
+                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
+                    previewView.widthScale = p / 100f
                 }
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -376,6 +499,7 @@ class SettingsActivity : Activity() {
         val percent = prefs.getInt(MinimalKeyboardService.KEY_HEIGHT_PERCENT, MinimalKeyboardService.DEFAULT_HEIGHT_PERCENT)
             .coerceIn(MinimalKeyboardService.MIN_HEIGHT_PERCENT, MinimalKeyboardService.MAX_HEIGHT_PERCENT)
         previewView.heightScale = percent / 100f
+        previewView.widthScale = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100) / 100f
         previewView.fontScale = prefs.getInt(MinimalKeyboardService.KEY_FONT_PERCENT, 100) / 100f
         previewView.topBarHeightDp = prefs.getInt(MinimalKeyboardService.KEY_TOP_BAR_DP, 38).toFloat()
         previewView.showNumberRow = prefs.getBoolean(MinimalKeyboardService.KEY_NUMBER_ROW, false)
@@ -388,6 +512,7 @@ class SettingsActivity : Activity() {
         previewView.soundStyleId = prefs.getInt(MinimalKeyboardService.KEY_SOUND_STYLE, 0)
         previewView.soundVolume = prefs.getInt(MinimalKeyboardService.KEY_SOUND_VOLUME, 50)
         previewView.vibStrengthId = prefs.getInt(MinimalKeyboardService.KEY_VIB_STRENGTH, 1)
+        previewView.reloadCustomSound()
         previewView.showFnKeysRow = prefs.getBoolean(MinimalKeyboardService.KEY_FN_ROW_ENABLED, false)
         val langCode = prefs.getString(MinimalKeyboardService.KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
         previewView.setKeyboardLanguage(
@@ -408,10 +533,15 @@ class SettingsActivity : Activity() {
         if (hasFocus) updateImeStatus()
     }
 
+    private fun isImeEnabledInSystem(imm: InputMethodManager): Boolean {
+        val expectedId = ComponentName(this, MinimalKeyboardService::class.java).flattenToShortString()
+        return imm.enabledInputMethodList.any { it.id == expectedId || it.packageName == packageName }
+    }
+
     private fun updateImeStatus() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         val expectedId = ComponentName(this, MinimalKeyboardService::class.java).flattenToShortString()
-        val isEnabled = imm.enabledInputMethodList.any { it.id == expectedId || it.packageName == packageName }
+        val isEnabled = isImeEnabledInSystem(imm)
         val defaultIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         val isDefault = defaultIme == expectedId || defaultIme?.startsWith("$packageName/") == true
 
@@ -422,21 +552,40 @@ class SettingsActivity : Activity() {
                 else -> R.string.ime_status_disabled
             }
         )
-        setDefaultImeBtn.isEnabled = isEnabled
+        setDefaultImeBtn.isEnabled = true
         onboardingCard.visibility = if (isDefault) View.GONE else View.VISIBLE
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_PICK_WALLPAPER && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        if (requestCode == REQUEST_PICK_WALLPAPER) {
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     val dest = File(filesDir, KeyboardLayoutView.WALLPAPER_FILE_NAME)
                     dest.outputStream().use { output -> input.copyTo(output) }
                 }
                 previewView.reloadWallpaper()
+            } catch (_: Exception) {}
+        } else if (requestCode == REQUEST_PICK_SOUND) {
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val dest = File(filesDir, SoundFeedback.CUSTOM_SOUND_FILE)
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                getSharedPreferences(MinimalKeyboardService.PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(MinimalKeyboardService.KEY_SOUND_ENABLED, true)
+                    .putInt(MinimalKeyboardService.KEY_SOUND_STYLE, 4)
+                    .apply()
+                findViewById<Switch>(R.id.switch_sound_enabled).isChecked = true
+                findViewById<RadioGroup>(R.id.rg_sound_style).check(R.id.rb_sound_custom)
+                previewView.soundEnabled = true
+                previewView.soundStyleId = 4
+                previewView.reloadCustomSound()
+                Toast.makeText(this, R.string.sound_uploaded_toast, Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {}
         }
     }
@@ -452,5 +601,6 @@ class SettingsActivity : Activity() {
 
     companion object {
         private const val REQUEST_PICK_WALLPAPER = 1001
+        private const val REQUEST_PICK_SOUND = 1002
     }
 }
