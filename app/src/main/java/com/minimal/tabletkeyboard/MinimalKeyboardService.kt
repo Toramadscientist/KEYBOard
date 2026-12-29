@@ -1,0 +1,93 @@
+package com.minimal.tabletkeyboard
+
+import android.content.Context
+import android.content.res.Configuration
+import android.inputmethodservice.InputMethodService
+import android.view.KeyEvent
+import android.view.View
+
+/**
+ * Minimalist InputMethodService for Android tablets.
+ * Automatically hides itself completely when a physical USB/Bluetooth keyboard is connected.
+ */
+class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.KeyboardListener {
+
+    private lateinit var hardwareMonitor: HardwareKeyboardMonitor
+    private var keyboardView: KeyboardLayoutView? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        hardwareMonitor = HardwareKeyboardMonitor(this) { isConnected ->
+            if (isAutoHideEnabled() && isConnected) {
+                requestHideSelf(0)
+            }
+        }
+        hardwareMonitor.start()
+    }
+
+    override fun onDestroy() {
+        hardwareMonitor.stop()
+        keyboardView?.listener = null
+        keyboardView = null
+        super.onDestroy()
+    }
+
+    override fun onCreateInputView(): View {
+        val root = layoutInflater.inflate(R.layout.keyboard_view, null)
+        val view = root.findViewById<KeyboardLayoutView>(R.id.keyboard_view)
+        view.listener = this
+        keyboardView = view
+        return root
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean {
+        // Never cover the entire tablet screen.
+        return false
+    }
+
+    override fun onEvaluateInputViewShown(): Boolean {
+        if (isAutoHideEnabled() && hardwareMonitor.isPhysicalKeyboardConnected(resources.configuration)) {
+            return false
+        }
+        return super.onEvaluateInputViewShown()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        hardwareMonitor.onConfigurationChanged(newConfig)
+        if (isAutoHideEnabled() && hardwareMonitor.isPhysicalKeyboardConnected(newConfig)) {
+            requestHideSelf(0)
+        }
+    }
+
+    override fun onText(text: String) {
+        val ic = currentInputConnection ?: return
+        ic.commitText(text, 1)
+    }
+
+    override fun onDelete() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+        } else {
+            ic.deleteSurroundingText(1, 0)
+        }
+    }
+
+    override fun onKeyEvent(keyCode: Int) {
+        val ic = currentInputConnection ?: return
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    private fun isAutoHideEnabled(): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_AUTO_HIDE, true)
+    }
+
+    companion object {
+        const val PREFS_NAME = "minimal_keyboard_prefs"
+        const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
+    }
+}

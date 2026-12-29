@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Minimal Keyboard</string>
+    <string name="ime_name">Minimal Tablet Keyboard</string>
+    <string name="subtype_en_us">English (US)</string>
+    <string name="settings_title">Minimal Keyboard Settings</string>
+    <string name="pref_auto_hide_title">Auto-hide on physical keyboard</string>
+    <string name="pref_auto_hide_summary">Hide the virtual keyboard whenever a USB or Bluetooth keyboard is connected.</string>
+    <string name="status_connected">Physical keyboard: Connected</string>
+    <string name="status_disconnected">Physical keyboard: Not detected</string>
+</resources>
