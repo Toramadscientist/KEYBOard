@@ -13,9 +13,21 @@
     <string name="pref_auto_hide_summary">Hide the virtual keyboard whenever a USB or Bluetooth keyboard is connected.</string>
     <string name="pref_height_title">Keyboard height</string>
     <string name="pref_height_value">%1$d%%</string>
+    <string name="pref_font_size_title">Key font size</string>
+    <string name="pref_number_row_title">Show number row (1–0)</string>
+    <string name="pref_number_row_summary">Add a dedicated digit row above QWERTY.</string>
+    <string name="pref_space_glide_title">Spacebar cursor gesture</string>
+    <string name="pref_space_glide_summary">Slide left/right on Spacebar to move the cursor.</string>
+    <string name="pref_key_preview_title">Key press popup</string>
+    <string name="pref_key_preview_summary">Show floating preview &amp; long-press unique symbols.</string>
+    <string name="pref_haptic_title">Key vibration (haptic)</string>
+    <string name="pref_haptic_summary">Subtle vibration feedback when pressing keys.</string>
     <string name="pref_wallpaper_title">Keyboard wallpaper</string>
     <string name="pref_wallpaper_pick">Choose Photo</string>
     <string name="pref_wallpaper_clear">Clear Photo</string>
+    <string name="pref_wallpaper_dim_title">Wallpaper dim / overlay</string>
+    <string name="pref_wallpaper_crop_title">Wallpaper crop-to-fill</string>
+    <string name="pref_wallpaper_crop_summary">Scale image to fill keyboard cleanly (off = fit center).</string>
     <string name="status_connected">Physical keyboard: Connected</string>
     <string name="status_disconnected">Physical keyboard: Not detected</string>
 </resources>

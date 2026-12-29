@@ -36,19 +36,32 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
         val view = root.findViewById<KeyboardLayoutView>(R.id.keyboard_view)
         view.listener = this
-        view.heightScale = getSavedHeightScale()
-        view.bottomOffsetDp = getSavedBottomOffsetDp()
-        view.reloadWallpaper()
+        applySavedPreferences(view)
         keyboardView = view
         return root
     }
 
     override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        keyboardView?.exitResizeMode()
-        keyboardView?.heightScale = getSavedHeightScale()
-        keyboardView?.bottomOffsetDp = getSavedBottomOffsetDp()
-        keyboardView?.reloadWallpaper()
+        val view = keyboardView ?: return
+        view.exitResizeMode()
+        applySavedPreferences(view)
+        view.setInputTypeClass(info?.inputType ?: 0)
+    }
+
+    private fun applySavedPreferences(view: KeyboardLayoutView) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        view.heightScale = getSavedHeightScale()
+        view.bottomOffsetDp = getSavedBottomOffsetDp()
+        view.showNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false)
+        view.hapticEnabled = prefs.getBoolean(KEY_HAPTIC, false)
+        view.keyPreviewEnabled = prefs.getBoolean(KEY_KEY_PREVIEW, true)
+        view.spaceGlideEnabled = prefs.getBoolean(KEY_SPACE_GLIDE, true)
+        view.fontScale = (prefs.getInt(KEY_FONT_PERCENT, 100) / 100f).coerceIn(0.8f, 1.35f)
+        view.wallpaperDim = prefs.getInt(KEY_WALLPAPER_DIM, 35)
+        view.wallpaperCrop = prefs.getBoolean(KEY_WALLPAPER_CROP, true)
+        view.oneHandedMode = prefs.getInt(KEY_ONE_HANDED, 0)
+        view.reloadWallpaper()
     }
 
     override fun onEvaluateFullscreenMode(): Boolean {
@@ -117,6 +130,16 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
             .apply()
     }
 
+    override fun onSettingToggled(key: String, value: Boolean) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(key, value).apply()
+    }
+
+    override fun onSettingIntChanged(key: String, value: Int) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(key, value).apply()
+    }
+
     override fun onOpenSettings() {
         val intent = android.content.Intent(this, SettingsActivity::class.java).apply {
             addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -151,6 +174,14 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
         const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
         const val KEY_BOTTOM_OFFSET_DP = "keyboard_bottom_offset_dp"
+        const val KEY_NUMBER_ROW = "show_number_row"
+        const val KEY_HAPTIC = "haptic_feedback_enabled"
+        const val KEY_KEY_PREVIEW = "key_press_preview_enabled"
+        const val KEY_SPACE_GLIDE = "space_cursor_glide_enabled"
+        const val KEY_FONT_PERCENT = "keyboard_font_percent"
+        const val KEY_WALLPAPER_DIM = "wallpaper_dim_percent"
+        const val KEY_WALLPAPER_CROP = "wallpaper_crop_mode"
+        const val KEY_ONE_HANDED = "one_handed_mode"
         const val DEFAULT_HEIGHT_PERCENT = 100
         const val MIN_HEIGHT_PERCENT = 65
         const val MAX_HEIGHT_PERCENT = 160

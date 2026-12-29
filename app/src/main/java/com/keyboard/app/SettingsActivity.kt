@@ -14,8 +14,8 @@ import android.widget.TextView
 import java.io.File
 
 /**
- * Minimal settings screen with physical keyboard auto-hide override,
- * height slider, and zero-permission custom wallpaper picker.
+ * Categorized settings screen with live keyboard preview, IME setup,
+ * hardware auto-hide, wallpaper image controls, layout sizing, and typing gestures.
  */
 class SettingsActivity : Activity() {
 
@@ -23,15 +23,26 @@ class SettingsActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var imeStatusView: TextView
     private lateinit var setDefaultImeBtn: Button
+    private lateinit var previewView: KeyboardLayoutView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
 
         val prefs = getSharedPreferences(MinimalKeyboardService.PREFS_NAME, Context.MODE_PRIVATE)
+        previewView = findViewById(R.id.preview_keyboard_view)
         val autoHideSwitch = findViewById<Switch>(R.id.switch_auto_hide)
         val heightSeekBar = findViewById<SeekBar>(R.id.seekbar_height)
         val heightValueView = findViewById<TextView>(R.id.tv_height_value)
+        val fontSeekBar = findViewById<SeekBar>(R.id.seekbar_font_size)
+        val fontValueView = findViewById<TextView>(R.id.tv_font_value)
+        val numberRowSwitch = findViewById<Switch>(R.id.switch_number_row)
+        val spaceGlideSwitch = findViewById<Switch>(R.id.switch_space_glide)
+        val keyPreviewSwitch = findViewById<Switch>(R.id.switch_key_preview)
+        val hapticSwitch = findViewById<Switch>(R.id.switch_haptic)
+        val dimSeekBar = findViewById<SeekBar>(R.id.seekbar_wallpaper_dim)
+        val dimValueView = findViewById<TextView>(R.id.tv_wallpaper_dim_value)
+        val cropSwitch = findViewById<Switch>(R.id.switch_wallpaper_crop)
         val pickWallpaperBtn = findViewById<Button>(R.id.btn_pick_wallpaper)
         val clearWallpaperBtn = findViewById<Button>(R.id.btn_clear_wallpaper)
         val enableImeBtn = findViewById<Button>(R.id.btn_enable_ime)
@@ -53,29 +64,95 @@ class SettingsActivity : Activity() {
             prefs.edit().putBoolean(MinimalKeyboardService.KEY_AUTO_HIDE, isChecked).apply()
         }
 
+        // Height slider
         val minPercent = MinimalKeyboardService.MIN_HEIGHT_PERCENT
         val maxPercent = MinimalKeyboardService.MAX_HEIGHT_PERCENT
         val savedPercent = prefs.getInt(
             MinimalKeyboardService.KEY_HEIGHT_PERCENT,
             MinimalKeyboardService.DEFAULT_HEIGHT_PERCENT
         ).coerceIn(minPercent, maxPercent)
-
         heightSeekBar.max = maxPercent - minPercent
         heightSeekBar.progress = savedPercent - minPercent
         heightValueView.text = getString(R.string.pref_height_value, savedPercent)
-
         heightSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val percent = minPercent + progress
                 heightValueView.text = getString(R.string.pref_height_value, percent)
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_HEIGHT_PERCENT, percent).apply()
+                    previewView.heightScale = percent / 100f
                 }
             }
-
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+
+        // Font size slider (80% - 135%)
+        val minFont = 80
+        val maxFont = 135
+        val savedFont = prefs.getInt(MinimalKeyboardService.KEY_FONT_PERCENT, 100).coerceIn(minFont, maxFont)
+        fontSeekBar.max = maxFont - minFont
+        fontSeekBar.progress = savedFont - minFont
+        fontValueView.text = getString(R.string.pref_height_value, savedFont)
+        fontSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val percent = minFont + progress
+                fontValueView.text = getString(R.string.pref_height_value, percent)
+                if (fromUser) {
+                    prefs.edit().putInt(MinimalKeyboardService.KEY_FONT_PERCENT, percent).apply()
+                    previewView.fontScale = percent / 100f
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        // Wallpaper dim slider (0% - 85%)
+        val savedDim = prefs.getInt(MinimalKeyboardService.KEY_WALLPAPER_DIM, 35).coerceIn(0, 85)
+        dimSeekBar.max = 85
+        dimSeekBar.progress = savedDim
+        dimValueView.text = getString(R.string.pref_height_value, savedDim)
+        dimSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                dimValueView.text = getString(R.string.pref_height_value, progress)
+                if (fromUser) {
+                    prefs.edit().putInt(MinimalKeyboardService.KEY_WALLPAPER_DIM, progress).apply()
+                    previewView.wallpaperDim = progress
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        cropSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_WALLPAPER_CROP, true)
+        cropSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_WALLPAPER_CROP, isChecked).apply()
+            previewView.wallpaperCrop = isChecked
+        }
+
+        numberRowSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_NUMBER_ROW, false)
+        numberRowSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_NUMBER_ROW, isChecked).apply()
+            previewView.showNumberRow = isChecked
+        }
+
+        spaceGlideSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_SPACE_GLIDE, true)
+        spaceGlideSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_SPACE_GLIDE, isChecked).apply()
+            previewView.spaceGlideEnabled = isChecked
+        }
+
+        keyPreviewSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_KEY_PREVIEW, true)
+        keyPreviewSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_KEY_PREVIEW, isChecked).apply()
+            previewView.keyPreviewEnabled = isChecked
+        }
+
+        hapticSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_HAPTIC, false)
+        hapticSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_HAPTIC, isChecked).apply()
+            previewView.hapticEnabled = isChecked
+        }
 
         // Zero-permission gallery picker via Storage Access Framework
         pickWallpaperBtn.setOnClickListener {
@@ -91,6 +168,7 @@ class SettingsActivity : Activity() {
             if (file.exists()) {
                 file.delete()
             }
+            previewView.reloadWallpaper()
         }
 
         hardwareMonitor = HardwareKeyboardMonitor(this) { connected ->
@@ -99,11 +177,30 @@ class SettingsActivity : Activity() {
         hardwareMonitor.start()
         updateStatusText(hardwareMonitor.isPhysicalKeyboardConnected())
         updateImeStatus()
+        syncPreview()
+    }
+
+    private fun syncPreview() {
+        val prefs = getSharedPreferences(MinimalKeyboardService.PREFS_NAME, Context.MODE_PRIVATE)
+        val percent = prefs.getInt(
+            MinimalKeyboardService.KEY_HEIGHT_PERCENT,
+            MinimalKeyboardService.DEFAULT_HEIGHT_PERCENT
+        ).coerceIn(MinimalKeyboardService.MIN_HEIGHT_PERCENT, MinimalKeyboardService.MAX_HEIGHT_PERCENT)
+        previewView.heightScale = percent / 100f
+        previewView.fontScale = prefs.getInt(MinimalKeyboardService.KEY_FONT_PERCENT, 100) / 100f
+        previewView.showNumberRow = prefs.getBoolean(MinimalKeyboardService.KEY_NUMBER_ROW, false)
+        previewView.wallpaperDim = prefs.getInt(MinimalKeyboardService.KEY_WALLPAPER_DIM, 35)
+        previewView.wallpaperCrop = prefs.getBoolean(MinimalKeyboardService.KEY_WALLPAPER_CROP, true)
+        previewView.keyPreviewEnabled = prefs.getBoolean(MinimalKeyboardService.KEY_KEY_PREVIEW, true)
+        previewView.spaceGlideEnabled = prefs.getBoolean(MinimalKeyboardService.KEY_SPACE_GLIDE, true)
+        previewView.hapticEnabled = prefs.getBoolean(MinimalKeyboardService.KEY_HAPTIC, false)
+        previewView.reloadWallpaper()
     }
 
     override fun onResume() {
         super.onResume()
         updateImeStatus()
+        syncPreview()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -144,6 +241,7 @@ class SettingsActivity : Activity() {
                         input.copyTo(output)
                     }
                 }
+                previewView.reloadWallpaper()
             } catch (_: Exception) {
                 // Ignore unreadable image streams gracefully
             }

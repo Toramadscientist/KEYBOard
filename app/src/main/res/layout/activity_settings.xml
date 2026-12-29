@@ -12,7 +12,7 @@
         android:orientation="vertical"
         android:paddingBottom="32dp">
 
-        <!-- AOSP Title Header -->
+        <!-- Title Header -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -23,6 +23,38 @@
             android:paddingHorizontal="20dp"
             android:paddingTop="24dp"
             android:paddingBottom="16dp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/m3_tonal" />
+
+        <!-- Category: LIVE PREVIEW -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="LIVE PREVIEW"
+            android:textColor="@color/m3_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="8dp" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_m3_card"
+            android:padding="4dp">
+
+            <com.keyboard.app.KeyboardLayoutView
+                android:id="@+id/preview_keyboard_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </FrameLayout>
 
         <View
             android:layout_width="match_parent"
@@ -98,14 +130,13 @@
             android:paddingTop="20dp"
             android:paddingBottom="8dp" />
 
-        <!-- Preference Row: Auto-hide -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:paddingHorizontal="20dp"
-            android:paddingVertical="14dp">
+            android:paddingVertical="12dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -136,7 +167,6 @@
                 android:layout_height="wrap_content" />
         </LinearLayout>
 
-        <!-- Status Row -->
         <TextView
             android:id="@+id/tv_hardware_status"
             android:layout_width="match_parent"
@@ -151,11 +181,11 @@
             android:layout_height="1dp"
             android:background="@color/m3_tonal" />
 
-        <!-- Category: LAYOUT -->
+        <!-- Category: WALLPAPER & IMAGE SETUP -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="LAYOUT"
+            android:text="WALLPAPER &amp; IMAGE"
             android:textColor="@color/m3_primary"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -169,14 +199,138 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="20dp"
-            android:paddingVertical="12dp">
+            android:paddingVertical="8dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/pref_wallpaper_title"
+                android:textColor="@color/m3_on_surface"
+                android:textSize="16sp"
+                android:paddingBottom="10dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingBottom="12dp">
+
+                <Button
+                    android:id="@+id/btn_pick_wallpaper"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pref_wallpaper_pick"
+                    android:textAllCaps="false" />
+
+                <Button
+                    android:id="@+id/btn_clear_wallpaper"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:text="@string/pref_wallpaper_clear"
+                    android:textAllCaps="false" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingBottom="8dp">
+                android:paddingBottom="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/pref_wallpaper_dim_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/tv_wallpaper_dim_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/m3_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/seekbar_wallpaper_dim"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="8dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pref_wallpaper_crop_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/pref_wallpaper_crop_summary"
+                    android:textColor="@color/m3_on_surface_variant"
+                    android:textSize="13.5sp" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/switch_wallpaper_crop"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:background="@color/m3_tonal" />
+
+        <!-- Category: LAYOUT & SIZE -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="LAYOUT &amp; SIZE"
+            android:textColor="@color/m3_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="20dp"
+            android:paddingBottom="8dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="8dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingBottom="4dp">
 
                 <TextView
                     android:layout_width="0dp"
@@ -198,6 +352,73 @@
             <SeekBar
                 android:id="@+id/seekbar_height"
                 android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="12dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingBottom="4dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/pref_font_size_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/tv_font_value"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/m3_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <SeekBar
+                android:id="@+id/seekbar_font_size"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pref_number_row_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/pref_number_row_summary"
+                    android:textColor="@color/m3_on_surface_variant"
+                    android:textSize="13.5sp" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/switch_number_row"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
         </LinearLayout>
 
@@ -207,11 +428,11 @@
             android:layout_marginTop="8dp"
             android:background="@color/m3_tonal" />
 
-        <!-- Category: THEME -->
+        <!-- Category: TYPING & GESTURES -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="THEME"
+            android:text="TYPING &amp; GESTURES"
             android:textColor="@color/m3_primary"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -223,38 +444,112 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
             android:paddingHorizontal="20dp"
-            android:paddingVertical="12dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/pref_wallpaper_title"
-                android:textColor="@color/m3_on_surface"
-                android:textSize="16sp"
-                android:paddingBottom="12dp" />
+            android:paddingVertical="10dp">
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal">
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="16dp">
 
-                <Button
-                    android:id="@+id/btn_pick_wallpaper"
-                    android:layout_width="wrap_content"
+                <TextView
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/pref_wallpaper_pick"
-                    android:textAllCaps="false" />
+                    android:text="@string/pref_space_glide_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="16sp" />
 
-                <Button
-                    android:id="@+id/btn_clear_wallpaper"
-                    android:layout_width="wrap_content"
+                <TextView
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:text="@string/pref_wallpaper_clear"
-                    android:textAllCaps="false" />
+                    android:paddingTop="2dp"
+                    android:text="@string/pref_space_glide_summary"
+                    android:textColor="@color/m3_on_surface_variant"
+                    android:textSize="13.5sp" />
             </LinearLayout>
+
+            <Switch
+                android:id="@+id/switch_space_glide"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pref_key_preview_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/pref_key_preview_summary"
+                    android:textColor="@color/m3_on_surface_variant"
+                    android:textSize="13.5sp" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/switch_key_preview"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/pref_haptic_title"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/pref_haptic_summary"
+                    android:textColor="@color/m3_on_surface_variant"
+                    android:textSize="13.5sp" />
+            </LinearLayout>
+
+            <Switch
+                android:id="@+id/switch_haptic"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
         </LinearLayout>
 
     </LinearLayout>

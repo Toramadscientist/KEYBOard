@@ -8,12 +8,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.util.AttributeSet
 import android.util.SparseArray
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -25,13 +28,15 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * Lightweight native Canvas keyboard with:
- * - Pure Canvas SVG-style vector icons (KeyboardIcons)
- * - Smooth animated interactive resize overlay
- * - Long-press character & Latin diacritic popup selector
- * - Categorized open-source Unicode emoji picker with fling scroll & recents
- * - Offline open-source ID <-> EN quick translator (TL)
- * - Spacebar cursor glide & Cursor/Edit pad
+ * High-performance native Canvas keyboard with:
+ * - Zero-allocation draw loop & instant ACTION_DOWN touch response
+ * - Smooth throttled Resize overlay (eliminates WindowManager jumpiness)
+ * - 4-column Feature Menu Grid (Themes, Clipboard, Text Edit, Translate, Number Row, Numpad, etc.)
+ * - Auto/Manual Number-Only Numpad mode
+ * - Categorized open-source Unicode Emoji picker with bottom SVG tabs & fling scroll
+ * - Live Translate Bar + Language Picker above QWERTY (100% offline open-source)
+ * - Long-press unique Unicode & Latin diacritics popup + key press preview bubble
+ * - Spacebar cursor glide (toggleable Gesture / Non-Gesture)
  */
 class KeyboardLayoutView @JvmOverloads constructor(
     context: Context,
@@ -45,15 +50,18 @@ class KeyboardLayoutView @JvmOverloads constructor(
         fun onContextAction(actionId: Int) {}
         fun onCommitReplace(deleteCount: Int, text: String) {}
         fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {}
+        fun onSettingToggled(key: String, value: Boolean) {}
+        fun onSettingIntChanged(key: String, value: Int) {}
         fun onOpenSettings() {}
     }
 
     private enum class KeyboardMode {
-        ALPHA, SYMBOLS_1, SYMBOLS_2, EMOJI, CLIPBOARD, TRANSLATE, EDIT
+        ALPHA, SYMBOLS_1, SYMBOLS_2, NUMPAD, EMOJI, CLIPBOARD, EDIT, MENU
     }
 
     private enum class KeyAction {
-        TEXT, SHIFT, BACKSPACE, ENTER, SPACE, KEY_EVENT, MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA, MODE_EMOJI
+        TEXT, SHIFT, BACKSPACE, ENTER, SPACE, KEY_EVENT,
+        MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA, MODE_EMOJI
     }
 
     private enum class DragTarget {
@@ -67,7 +75,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val action: KeyAction = KeyAction.TEXT,
         val weight: Float = 1f,
         val isSpecial: Boolean = false,
-        val isPill: Boolean = false,
         val repeatable: Boolean = false,
         val keyCode: Int = KeyEvent.KEYCODE_UNKNOWN,
         val bounds: RectF = RectF()
@@ -101,6 +108,58 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
         }
 
+    var showNumberRow: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (width > 0 && height > 0) relayoutAllKeys()
+                requestLayout()
+                invalidate()
+            }
+        }
+
+    var fontScale: Float = 1.0f
+        set(value) {
+            val clamped = value.coerceIn(0.8f, 1.35f)
+            if (field != clamped) {
+                field = clamped
+                invalidate()
+            }
+        }
+
+    var hapticEnabled: Boolean = false
+    var keyPreviewEnabled: Boolean = true
+    var spaceGlideEnabled: Boolean = true
+
+    var wallpaperDim: Int = 35
+        set(value) {
+            val clamped = value.coerceIn(0, 85)
+            if (field != clamped) {
+                field = clamped
+                invalidate()
+            }
+        }
+
+    var wallpaperCrop: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                updateWallpaperMatrix()
+                invalidate()
+            }
+        }
+
+    // 0 = Off, 1 = Right-handed, 2 = Left-handed
+    var oneHandedMode: Int = 0
+        set(value) {
+            val clamped = value.coerceIn(0, 2)
+            if (field != clamped) {
+                field = clamped
+                if (width > 0 && height > 0) relayoutAllKeys()
+                invalidate()
+            }
+        }
+
     private enum class ShiftState {
         OFF, SHIFTED, CAPS_LOCK
     }
@@ -108,15 +167,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var mode = KeyboardMode.ALPHA
     private var shiftState = ShiftState.OFF
     private var lastShiftTapTimeMs = 0L
-    private var isToolbarExpanded = false
 
-    // Multitouch: track each active pointer independently
+    // Multitouch tracking
     private val activePointers = SparseArray<KeySpec>()
     private val longPressTriggeredPointers = SparseArray<Boolean>()
     private val shiftPointers = HashSet<Int>()
     private var repeatPointerId = MotionEvent.INVALID_POINTER_ID
 
-    // Long-press diacritic / number popup state
+    // Key press preview bubble (on tap) & long-press popup (variants)
+    private var previewKey: KeySpec? = null
+    private val previewBubbleRect = RectF()
     private var popupPointerId = MotionEvent.INVALID_POINTER_ID
     private var popupKey: KeySpec? = null
     private var popupVariants: List<String> = emptyList()
@@ -126,17 +186,35 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     // Spacebar cursor glide state
     private var spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
+    private var spaceGlideStartX = 0f
     private var spaceGlideLastX = 0f
     private var spaceGlideActive = false
 
-    // Top bar hit areas
-    private val gearBtnRect = RectF()
+    // Top bar hit areas (or Live Translate Bar when tlBarActive)
+    private val menuBtnRect = RectF()
     private val clipboardBtnRect = RectF()
     private val emojiBtnRect = RectF()
     private val translateBtnRect = RectF()
     private val editBtnRect = RectF()
-    private val toolbarResizeBtnRect = RectF()
-    private val toolbarPrefsBtnRect = RectF()
+    private val resizeBtnRect = RectF()
+
+    // Live Translate Bar (sits in top bar above QWERTY just like screenshot 2)
+    private var tlBarActive = false
+    private var tlSelectingLang = false
+    private var tlTargetLang = TranslateData.Lang.EN
+    private var tlInputText = ""
+    private var tlOutputText = ""
+    private val tlCloseRect = RectF()
+    private val tlLangBtnRect = RectF()
+    private val tlInsertBtnRect = RectF()
+    private val tlLangGridRects = mutableListOf<RectF>()
+    private val tlLangList = TranslateData.targetLanguages()
+
+    // 4-column Menu Grid (screenshot 6)
+    private data class MenuTile(val id: String, val label: String, var active: Boolean = false, val rect: RectF = RectF())
+    private val menuTiles = mutableListOf<MenuTile>()
+    private val menuBackRect = RectF()
+    private var pressedMenuIndex = -1
 
     // Lightweight in-memory clipboard history
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -145,24 +223,21 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val clipboardBackRect = RectF()
     private val clipboardClearRect = RectF()
 
-    // Offline open-source Translate (TL) state
-    private var tlDirection = TranslateData.Direction.ID_TO_EN
-    private var tlInputText = ""
-    private var tlOutputText = ""
-    private val tlDirBtnRect = RectF()
-    private val tlPasteBtnRect = RectF()
-    private val tlInsertBtnRect = RectF()
-    private val tlBackBtnRect = RectF()
-    private val tlClearBtnRect = RectF()
-    private val tlPhraseRects = mutableListOf<RectF>()
-
-    // Edit / Cursor pad state
-    private data class EditAction(val label: String, val keyCode: Int = 0, val contextAction: Int = 0, val rect: RectF = RectF())
-    private val editButtons = mutableListOf<EditAction>()
+    // Text Editing Panel (circular D-pad + quick actions, screenshot 5)
+    private val editUpRect = RectF()
+    private val editDownRect = RectF()
+    private val editLeftRect = RectF()
+    private val editRightRect = RectF()
+    private val editCenterRect = RectF()
+    private val editSelectAllRect = RectF()
+    private val editCopyRect = RectF()
+    private val editPasteRect = RectF()
+    private val editDelRect = RectF()
     private val editBackRect = RectF()
-    private var pressedEditIndex = -1
+    private val editDpadBgRect = RectF()
+    private var pressedEditId = 0
 
-    // Resize overlay state & smooth animators
+    // Resize overlay state & throttled smooth drag
     private var isResizeMode = false
     private var resizeAnimProgress = 0f
     private var resizeAnimator: ValueAnimator? = null
@@ -171,7 +246,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var dragStartY = 0f
     private var dragStartScale = 1.0f
     private var dragStartBottomDp = 0f
-    private var resizePressedBtn = 0 // 0=none, 1=reset, 2=done
+    private var lastResizeLayoutMs = 0L
+    private var resizePressedBtn = 0
 
     private val borderRect = RectF()
     private val topHandleRect = RectF()
@@ -180,9 +256,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val doneBtnRect = RectF()
     private val centerIconRect = RectF()
 
-    // Custom wallpaper photo + dynamically extracted palette
+    // Wallpaper + pre-allocated Matrix (no allocation in onDraw)
     private var wallpaperBitmap: Bitmap? = null
-    private val wallpaperDstRect = RectF()
+    private val wallpaperMatrix = Matrix()
     private var lastWallpaperModified: Long = -1L
     private var hasDynamicPalette = false
     private var dynKeyColor = 0
@@ -198,12 +274,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
     private val keyGapX = 3.5f * density
-    private val keyGapY = 6.5f * density
+    private val keyGapY = 6.0f * density
     private val cornerRadiusPx = 10f * density
     private val sidePaddingPx = 3f * density
-    private val topBarHeightPx = 38f * density
+    private val topBarHeightPx = 40f * density
     private val topPaddingPx = topBarHeightPx + 6f * density
-    private val baseBottomPaddingPx = 30f * density
+    private val baseBottomPaddingPx = 28f * density
     private val borderCornerPx = 24f * density
     private val borderStrokePx = 2.5f * density
 
@@ -218,13 +294,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
-        textSize = 11f * scaledDensity
+        textSize = 10.5f * scaledDensity
     }
 
     private val primaryTextSizePx = 21f * scaledDensity
-    private val secondaryTextSizePx = 14.5f * scaledDensity
-    private val spaceTextSizePx = 13.5f * scaledDensity
-    private val barTextSizePx = 13f * scaledDensity
+    private val secondaryTextSizePx = 14f * scaledDensity
+    private val spaceTextSizePx = 13f * scaledDensity
+    private val barTextSizePx = 12.5f * scaledDensity
 
     private val colorBg = context.getColor(R.color.kb_background)
     private val colorKey = context.getColor(R.color.kb_key_bg)
@@ -239,7 +315,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val colorResizeBtnBg = context.getColor(R.color.kb_resize_btn_bg)
     private val colorResizeBtnText = context.getColor(R.color.kb_resize_btn_text)
 
-    // Clean 4-row layout: rectangular rounded keys (no circular pills) + dedicated Emoji key
+    private val numberRowKeys: List<KeySpec> = listOf(
+        KeySpec("1", "1"), KeySpec("2", "2"), KeySpec("3", "3"),
+        KeySpec("4", "4"), KeySpec("5", "5"), KeySpec("6", "6"),
+        KeySpec("7", "7"), KeySpec("8", "8"), KeySpec("9", "9"),
+        KeySpec("0", "0")
+    )
+
     private val alphaRows: List<List<KeySpec>> = listOf(
         listOf(
             KeySpec("q", "q", hint = "1"), KeySpec("w", "w", hint = "2"),
@@ -261,8 +343,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.4f, isSpecial = true),
-            KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 1.0f, isSpecial = true),
+            KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.35f, isSpecial = true),
+            KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 0.95f, isSpecial = true),
             KeySpec(",", ",", weight = 0.85f, isSpecial = true),
             KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.2f),
             KeySpec(".", ".", weight = 0.85f, isSpecial = true),
@@ -291,8 +373,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.4f, isSpecial = true),
-            KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 1.0f, isSpecial = true),
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.35f, isSpecial = true),
+            KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 0.95f, isSpecial = true),
             KeySpec(",", ",", weight = 0.85f, isSpecial = true),
             KeySpec("=  ~  %", " ", action = KeyAction.SPACE, weight = 4.2f),
             KeySpec(".", ".", weight = 0.85f, isSpecial = true),
@@ -321,8 +403,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.4f, isSpecial = true),
-            KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 1.0f, isSpecial = true),
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.35f, isSpecial = true),
+            KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 0.95f, isSpecial = true),
             KeySpec("<", "<", weight = 0.85f, isSpecial = true),
             KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.2f),
             KeySpec(">", ">", weight = 0.85f, isSpecial = true),
@@ -330,7 +412,31 @@ class KeyboardLayoutView @JvmOverloads constructor(
         )
     )
 
-    // Categorized open-source Unicode Emoji state with fling scrolling
+    // Number-Only / Numpad layout
+    private val numpadRows: List<List<KeySpec>> = listOf(
+        listOf(
+            KeySpec("1", "1"), KeySpec("2", "2"), KeySpec("3", "3"),
+            KeySpec("-", "-", weight = 0.9f, isSpecial = true)
+        ),
+        listOf(
+            KeySpec("4", "4"), KeySpec("5", "5"), KeySpec("6", "6"),
+            KeySpec("␣", " ", weight = 0.9f, isSpecial = true)
+        ),
+        listOf(
+            KeySpec("7", "7"), KeySpec("8", "8"), KeySpec("9", "9"),
+            KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 0.9f, isSpecial = true, repeatable = true)
+        ),
+        listOf(
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 0.9f, isSpecial = true),
+            KeySpec("*", "*", weight = 0.8f, isSpecial = true),
+            KeySpec("0", "0", weight = 1.2f),
+            KeySpec("#", "#", weight = 0.8f, isSpecial = true),
+            KeySpec(".", ".", weight = 0.8f, isSpecial = true),
+            KeySpec("ENTER", action = KeyAction.ENTER, weight = 1.1f, isSpecial = true)
+        )
+    )
+
+    // Categorized open-source Unicode Emoji state (categories at BOTTOM)
     private val emojiCategories = EmojiData.Category.values()
     private var currentEmojiCategory = EmojiData.Category.SMILEYS
     private var currentEmojiList: List<String> = emptyList()
@@ -346,13 +452,29 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var emojiIsScrolling = false
     private var emojiTouchInArea = false
     private var emojiPressedIndex = -1
-    private var emojiPressedFooterBtn = 0 // 0=none, 1=back, 2=del
+    private var emojiPressedFooterBtn = 0
     private var emojiCols = 10
     private val emojiBackRect = RectF()
     private val emojiDelRect = RectF()
     private val emojiAreaRect = RectF()
     private val emojiScroller = OverScroller(context)
     private var velocityTracker: VelocityTracker? = null
+
+    fun setInputTypeClass(inputType: Int) {
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        val shouldNumpad = cls == InputType.TYPE_CLASS_NUMBER ||
+            cls == InputType.TYPE_CLASS_PHONE ||
+            cls == InputType.TYPE_CLASS_DATETIME
+        if (shouldNumpad && mode != KeyboardMode.NUMPAD) {
+            mode = KeyboardMode.NUMPAD
+            if (width > 0 && height > 0) relayoutAllKeys()
+            invalidate()
+        } else if (!shouldNumpad && mode == KeyboardMode.NUMPAD) {
+            mode = KeyboardMode.ALPHA
+            if (width > 0 && height > 0) relayoutAllKeys()
+            invalidate()
+        }
+    }
 
     private fun loadEmojiCategory(category: EmojiData.Category) {
         emojiScroller.abortAnimation()
@@ -374,9 +496,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun currentRows(): List<List<KeySpec>> = when (mode) {
-        KeyboardMode.ALPHA -> alphaRows
+        KeyboardMode.ALPHA -> if (showNumberRow) listOf(numberRowKeys) + alphaRows else alphaRows
         KeyboardMode.SYMBOLS_1 -> symbols1Rows
         KeyboardMode.SYMBOLS_2 -> symbols2Rows
+        KeyboardMode.NUMPAD -> numpadRows
         else -> alphaRows
     }
 
@@ -390,17 +513,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 clipboardHistory.removeAt(clipboardHistory.lastIndex)
             }
         }
-    }
-
-    private fun refreshTranslateFromClipboard() {
-        val clip = clipboardManager.primaryClip
-        val text = if (clip != null && clip.itemCount > 0) {
-            clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
-        } else ""
-        if (text.isNotEmpty() && tlInputText.isEmpty()) {
-            tlInputText = text.take(80)
-        }
-        tlOutputText = TranslateData.translate(tlInputText, tlDirection)
     }
 
     fun reloadWallpaper() {
@@ -420,10 +532,26 @@ class KeyboardLayoutView @JvmOverloads constructor(
         lastWallpaperModified = modified
         if (bmp != null) {
             extractDynamicPalette(bmp)
+            updateWallpaperMatrix()
         } else {
             hasDynamicPalette = false
         }
         invalidate()
+    }
+
+    private fun updateWallpaperMatrix() {
+        val bmp = wallpaperBitmap ?: return
+        if (width <= 0 || height <= 0) return
+        val vw = width.toFloat()
+        val vh = height.toFloat()
+        val bw = bmp.width.toFloat().coerceAtLeast(1f)
+        val bh = bmp.height.toFloat().coerceAtLeast(1f)
+        val scale = if (wallpaperCrop) maxOf(vw / bw, vh / bh) else minOf(vw / bw, vh / bh)
+        val dx = (vw - bw * scale) / 2f
+        val dy = (vh - bh * scale) / 2f
+        wallpaperMatrix.reset()
+        wallpaperMatrix.setScale(scale, scale)
+        wallpaperMatrix.postTranslate(dx, dy)
     }
 
     private fun extractDynamicPalette(source: Bitmap) {
@@ -471,10 +599,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
         stopKeyRepeat()
         cancelAllLongPresses()
         clearPopup()
+        previewKey = null
         activePointers.clear()
         longPressTriggeredPointers.clear()
         shiftPointers.clear()
-        isToolbarExpanded = false
         isResizeMode = true
         dragTarget = DragTarget.NONE
         resizePressedBtn = 0
@@ -498,7 +626,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun animateResizeOverlay(target: Float, onEnd: (() -> Unit)? = null) {
         resizeAnimator?.cancel()
         resizeAnimator = ValueAnimator.ofFloat(resizeAnimProgress, target).apply {
-            duration = 180L
+            duration = 160L
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
                 resizeAnimProgress = anim.animatedValue as Float
@@ -520,7 +648,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val startScale = heightScale
         val startOffset = bottomOffsetDp
         resetAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 220L
+            duration = 200L
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
@@ -548,9 +676,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val baseRowHeightDp = if (isLandscape) 52f else 66f
-        val rowHeightPx = baseRowHeightDp * heightScale * density
-        val rowCount = 4
+        val baseRowHeightDp = if (isLandscape) 50f else 64f
+        val rowCount = if (showNumberRow && mode == KeyboardMode.ALPHA) 5 else 4
+        val rowHeightPx = (baseRowHeightDp * (if (rowCount == 5) 0.86f else 1f)) * heightScale * density
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
         val desiredHeight = (rowCount * rowHeightPx + (rowCount - 1) * keyGapY + topPaddingPx + bottomPad).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
@@ -558,60 +686,87 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
+        updateWallpaperMatrix()
+        relayoutAllKeys()
+    }
+
+    private fun relayoutAllKeys() {
         val w = width.toFloat()
         val h = height.toFloat()
-        wallpaperDstRect.set(0f, 0f, w, h)
-        computeTopBarBounds()
-        computeBoundsFor(alphaRows, w, h)
-        computeBoundsFor(symbols1Rows, w, h)
-        computeBoundsFor(symbols2Rows, w, h)
+        if (w <= 0f || h <= 0f) return
+        computeTopBarBounds(w)
+        computeBoundsFor(if (showNumberRow) listOf(numberRowKeys) + alphaRows else alphaRows, w, h, true)
+        computeBoundsFor(symbols1Rows, w, h, false)
+        computeBoundsFor(symbols2Rows, w, h, false)
+        computeBoundsFor(numpadRows, w, h, false)
         computeEmojiBounds(w, h)
         computeClipboardBounds(w, h)
-        computeTranslateBounds(w, h)
         computeEditBounds(w, h)
+        computeMenuBounds(w, h)
+        computeTranslateLangGridBounds(w, h)
         computeResizeBounds(w, h)
     }
 
-    private fun computeTopBarBounds() {
+    private fun computeTopBarBounds(totalWidth: Float) {
         val pad = 8f * density
         val btnH = 28f * density
         val top = (topBarHeightPx - btnH) / 2f + 2f * density
-        val iconSize = 32f * density
-        val gap = 6f * density
+        val iconSize = 34f * density
+        val gap = 8f * density
 
-        gearBtnRect.set(pad, top, pad + iconSize, top + btnH)
-        clipboardBtnRect.set(gearBtnRect.right + gap, top, gearBtnRect.right + gap + iconSize, top + btnH)
+        menuBtnRect.set(pad, top, pad + iconSize, top + btnH)
+        clipboardBtnRect.set(menuBtnRect.right + gap, top, menuBtnRect.right + gap + iconSize, top + btnH)
         emojiBtnRect.set(clipboardBtnRect.right + gap, top, clipboardBtnRect.right + gap + iconSize, top + btnH)
         translateBtnRect.set(emojiBtnRect.right + gap, top, emojiBtnRect.right + gap + iconSize, top + btnH)
         editBtnRect.set(translateBtnRect.right + gap, top, translateBtnRect.right + gap + iconSize, top + btnH)
+        resizeBtnRect.set(totalWidth - pad - iconSize, top, totalWidth - pad, top + btnH)
 
-        val resizeW = 78f * density
-        val prefsW = 92f * density
-        toolbarResizeBtnRect.set(editBtnRect.right + gap, top, editBtnRect.right + gap + resizeW, top + btnH)
-        toolbarPrefsBtnRect.set(toolbarResizeBtnRect.right + gap, top, toolbarResizeBtnRect.right + gap + prefsW, top + btnH)
+        // Live Translate Bar bounds
+        tlCloseRect.set(pad, top, pad + 32f * density, top + btnH)
+        tlLangBtnRect.set(tlCloseRect.right + 6f * density, top, tlCloseRect.right + 114f * density, top + btnH)
+        tlInsertBtnRect.set(totalWidth - pad - 68f * density, top, totalWidth - pad, top + btnH)
+    }
+
+    private fun computeTranslateLangGridBounds(totalWidth: Float, totalHeight: Float) {
+        tlLangGridRects.clear()
+        val pad = 12f * density
+        val cols = 3
+        val rows = (tlLangList.size + cols - 1) / cols
+        val gap = 8f * density
+        val startY = topPaddingPx + 8f * density
+        val availH = (totalHeight - startY - baseBottomPaddingPx - 12f * density).coerceAtLeast(120f * density)
+        val cellW = (totalWidth - pad * 2 - gap * (cols - 1)) / cols
+        val cellH = ((availH - gap * (rows - 1)) / rows).coerceAtLeast(36f * density)
+        for (i in tlLangList.indices) {
+            val r = i / cols
+            val c = i % cols
+            val left = pad + c * (cellW + gap)
+            val top = startY + r * (cellH + gap)
+            tlLangGridRects.add(RectF(left, top, left + cellW, top + cellH))
+        }
     }
 
     private fun computeEmojiBounds(totalWidth: Float, totalHeight: Float) {
         val pad = 8f * density
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
-        val footerH = 38f * density
+        val footerH = 36f * density
         val footerTop = totalHeight - bottomPad - footerH
-        val btnW = 84f * density
+        val btnW = 64f * density
 
-        // Category bar at the top of emoji panel (below top utility bar)
+        // Category tabs bar at the BOTTOM (right above ABC / Delete footer)
         val tabBarH = 34f * density
-        emojiCategoryBarRect.set(pad, topPaddingPx, totalWidth - pad, topPaddingPx + tabBarH)
+        val tabBarTop = footerTop - tabBarH - 4f * density
+        emojiCategoryBarRect.set(pad, tabBarTop, totalWidth - pad, tabBarTop + tabBarH)
         val tabW = emojiCategoryBarRect.width() / emojiCategories.size
         for (i in emojiCategories.indices) {
             val left = emojiCategoryBarRect.left + i * tabW
             emojiTabRects[i].set(left, emojiCategoryBarRect.top, left + tabW, emojiCategoryBarRect.bottom)
         }
 
-        // Clean footer: ABC on left, status in center, Backspace on right
         emojiBackRect.set(pad, footerTop, pad + btnW, footerTop + footerH)
         emojiDelRect.set(totalWidth - pad - btnW, footerTop, totalWidth - pad, footerTop + footerH)
 
-        emojiAreaRect.set(pad, emojiCategoryBarRect.bottom + 4f * density, totalWidth - pad, footerTop - 6f * density)
+        emojiAreaRect.set(pad, topPaddingPx, totalWidth - pad, tabBarTop - 6f * density)
         if (currentEmojiList.isEmpty()) {
             loadEmojiCategory(currentEmojiCategory)
         } else {
@@ -646,95 +801,106 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
     }
 
-    private fun computeTranslateBounds(totalWidth: Float, totalHeight: Float) {
-        tlPhraseRects.clear()
-        val pad = 10f * density
+    private fun computeEditBounds(totalWidth: Float, totalHeight: Float) {
+        val pad = 12f * density
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
-        val footerH = 38f * density
-        val footerTop = totalHeight - bottomPad - footerH
-        val btnW = 84f * density
+        val top = topPaddingPx + 4f * density
+        val bottom = totalHeight - bottomPad - 4f * density
+        val cx = totalWidth / 2f
+        val cy = (top + bottom) / 2f
 
-        val headerH = 34f * density
-        val headerTop = topPaddingPx + 2f * density
-        tlDirBtnRect.set(pad, headerTop, pad + 94f * density, headerTop + headerH)
-        tlPasteBtnRect.set(tlDirBtnRect.right + 8f * density, headerTop, tlDirBtnRect.right + 96f * density, headerTop + headerH)
-        tlClearBtnRect.set(totalWidth - pad - 72f * density, headerTop, totalWidth - pad, headerTop + headerH)
+        val dpadR = minOf((bottom - top) * 0.45f, 76f * density)
+        editDpadBgRect.set(cx - dpadR, cy - dpadR, cx + dpadR, cy + dpadR)
+        val centerR = dpadR * 0.36f
+        editCenterRect.set(cx - centerR, cy - centerR, cx + centerR, cy + centerR)
 
-        tlBackBtnRect.set(pad, footerTop, pad + btnW, footerTop + footerH)
-        tlInsertBtnRect.set(totalWidth - pad - 110f * density, footerTop, totalWidth - pad, footerTop + footerH)
+        val arrowR = 24f * density
+        editUpRect.set(cx - arrowR, cy - dpadR * 0.72f - arrowR * 0.5f, cx + arrowR, cy - dpadR * 0.72f + arrowR * 0.5f)
+        editDownRect.set(cx - arrowR, cy + dpadR * 0.72f - arrowR * 0.5f, cx + arrowR, cy + dpadR * 0.72f + arrowR * 0.5f)
+        editLeftRect.set(cx - dpadR * 0.72f - arrowR * 0.5f, cy - arrowR, cx - dpadR * 0.72f + arrowR * 0.5f, cy + arrowR)
+        editRightRect.set(cx + dpadR * 0.72f - arrowR * 0.5f, cy - arrowR, cx + dpadR * 0.72f + arrowR * 0.5f, cy + arrowR)
 
-        // Quick phrase chips
-        val phrasesTop = headerTop + headerH + 64f * density
-        val phrasesBottom = footerTop - 8f * density
-        val cols = 2
-        val rows = 3
-        val gap = 6f * density
-        val cellW = (totalWidth - pad * 2 - gap * (cols - 1)) / cols
-        val availH = (phrasesBottom - phrasesTop).coerceAtLeast(90f * density)
-        val cellH = ((availH - gap * (rows - 1)) / rows).coerceAtLeast(28f * density)
-        for (r in 0 until rows) {
-            for (c in 0 until cols) {
-                val left = pad + c * (cellW + gap)
-                val top = phrasesTop + r * (cellH + gap)
-                tlPhraseRects.add(RectF(left, top, left + cellW, top + cellH))
-            }
-        }
+        val sideW = ((cx - dpadR - pad * 2)).coerceIn(66f * density, 110f * density)
+        val btnH = 42f * density
+        editSelectAllRect.set(pad, cy - btnH - 8f * density, pad + sideW, cy - 8f * density)
+        editCopyRect.set(pad, cy + 8f * density, pad + sideW, cy + btnH + 8f * density)
+
+        editPasteRect.set(totalWidth - pad - sideW, cy - btnH - 8f * density, totalWidth - pad, cy - 8f * density)
+        editDelRect.set(totalWidth - pad - sideW, cy + 8f * density, totalWidth - pad, cy + btnH + 8f * density)
+
+        editBackRect.set(pad, bottom - 34f * density, pad + 72f * density, bottom)
     }
 
-    private fun computeEditBounds(totalWidth: Float, totalHeight: Float) {
-        editButtons.clear()
+    private fun computeMenuBounds(totalWidth: Float, totalHeight: Float) {
+        menuTiles.clear()
         val pad = 10f * density
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
-        val footerH = 38f * density
+        val footerH = 34f * density
         val footerTop = totalHeight - bottomPad - footerH
-        editBackRect.set(pad, footerTop, pad + 84f * density, footerTop + footerH)
+        menuBackRect.set(pad, footerTop, pad + 80f * density, footerTop + footerH)
 
-        val gridTop = topPaddingPx + 4f * density
-        val gridBottom = footerTop - 8f * density
+        val oneHandLabel = when (oneHandedMode) {
+            1 -> "1-Hand: R"
+            2 -> "1-Hand: L"
+            else -> "One-handed"
+        }
+        val items = listOf(
+            Triple("themes", "Themes", false),
+            Triple("clipboard", "Clipboard", false),
+            Triple("edit", "Text Editing", false),
+            Triple("translate", "Translate", tlBarActive),
+            Triple("numrow", "Number Row", showNumberRow),
+            Triple("haptic", "Vibration", hapticEnabled),
+            Triple("onehand", oneHandLabel, oneHandedMode != 0),
+            Triple("glide", "Space Glide", spaceGlideEnabled),
+            Triple("resize", "Size", false),
+            Triple("numpad", "Numpad", false),
+            Triple("popup", "Key Popup", keyPreviewEnabled),
+            Triple("settings", "Settings", false)
+        )
+
         val cols = 4
         val rows = 3
-        val gap = 8f * density
+        val gap = 7f * density
+        val gridTop = topPaddingPx + 4f * density
+        val gridBottom = footerTop - 6f * density
         val cellW = (totalWidth - pad * 2 - gap * (cols - 1)) / cols
         val cellH = ((gridBottom - gridTop - gap * (rows - 1)) / rows).coerceAtLeast(36f * density)
 
-        val items = listOf(
-            Triple("⇤ Home", KeyEvent.KEYCODE_MOVE_HOME, 0),
-            Triple("▲ Up", KeyEvent.KEYCODE_DPAD_UP, 0),
-            Triple("⇥ End", KeyEvent.KEYCODE_MOVE_END, 0),
-            Triple("Select All", 0, android.R.id.selectAll),
-            Triple("◀ Left", KeyEvent.KEYCODE_DPAD_LEFT, 0),
-            Triple("▼ Down", KeyEvent.KEYCODE_DPAD_DOWN, 0),
-            Triple("▶ Right", KeyEvent.KEYCODE_DPAD_RIGHT, 0),
-            Triple("Copy", 0, android.R.id.copy),
-            Triple("Cut", 0, android.R.id.cut),
-            Triple("Paste", 0, android.R.id.paste),
-            Triple("Undo", 0, android.R.id.undo),
-            Triple("⌫ Del", KeyEvent.KEYCODE_DEL, 0)
-        )
-
-        for (idx in items.indices) {
-            val r = idx / cols
-            val c = idx % cols
+        for (i in items.indices) {
+            val r = i / cols
+            val c = i % cols
             val left = pad + c * (cellW + gap)
             val top = gridTop + r * (cellH + gap)
-            val (label, kc, ctxAct) = items[idx]
-            editButtons.add(EditAction(label, kc, ctxAct, RectF(left, top, left + cellW, top + cellH)))
+            val (id, label, active) = items[i]
+            menuTiles.add(MenuTile(id, label, active, RectF(left, top, left + cellW, top + cellH)))
         }
     }
 
-    private fun computeBoundsFor(rows: List<List<KeySpec>>, totalWidth: Float, totalHeight: Float) {
+    private fun computeBoundsFor(rows: List<List<KeySpec>>, totalWidth: Float, totalHeight: Float, isAlpha: Boolean) {
         val maxKeyboardWidthPx = 1080f * density
-        val usableWidth = minOf(totalWidth - sidePaddingPx * 2, maxKeyboardWidthPx)
-        val startOffsetX = (totalWidth - usableWidth) / 2f
+        var usableWidth = minOf(totalWidth - sidePaddingPx * 2, maxKeyboardWidthPx)
+        var startOffsetX = (totalWidth - usableWidth) / 2f
+
+        if (oneHandedMode != 0) {
+            val oneHandWidth = usableWidth * 0.82f
+            startOffsetX = if (oneHandedMode == 1) {
+                totalWidth - sidePaddingPx - oneHandWidth
+            } else {
+                sidePaddingPx
+            }
+            usableWidth = oneHandWidth
+        }
 
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
         val rowCount = rows.size
         val usableHeight = totalHeight - topPaddingPx - bottomPad - keyGapY * (rowCount - 1)
         val rowHeight = (usableHeight / rowCount).coerceAtLeast(24f * density)
+        val middleAlphaRowIdx = if (isAlpha && showNumberRow) 2 else if (isAlpha) 1 else -1
 
         for (r in rows.indices) {
             val row = rows[r]
-            val rowInset = if (r == 1 && rows === alphaRows) usableWidth * 0.025f else 0f
+            val rowInset = if (r == middleAlphaRowIdx) usableWidth * 0.025f else 0f
             val rowWidth = usableWidth - rowInset * 2
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
             val rowGaps = keyGapX * (row.size - 1)
@@ -788,11 +954,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val isDarkMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val bmp = wallpaperBitmap
-        val hasWallpaper = bmp != null && !bmp.isRecycled
-        if (hasWallpaper && bmp != null) {
-            canvas.drawBitmap(bmp, null, wallpaperDstRect, bitmapPaint)
-            bgPaint.color = if (isDarkMode) 0x55000000 else 0x55FFFFFF
+        if (bmp != null && !bmp.isRecycled) {
+            canvas.save()
+            canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+            canvas.drawBitmap(bmp, wallpaperMatrix, bitmapPaint)
+            val dimAlpha = ((wallpaperDim / 100f) * 255).toInt().coerceIn(0, 220)
+            bgPaint.color = if (isDarkMode) Color.argb(dimAlpha, 0, 0, 0) else Color.argb(dimAlpha, 255, 255, 255)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+            canvas.restore()
         }
 
         val activeKeyColor = if (hasDynamicPalette) dynKeyColor else colorKey
@@ -800,18 +969,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val activePressedColor = if (hasDynamicPalette) dynPressedColor else colorPressed
         val activeShiftColor = if (hasDynamicPalette) dynActiveColor else colorActive
 
-        drawTopBar(canvas, activeSpecialColor, activeShiftColor)
+        if (tlBarActive) {
+            drawTranslateBar(canvas, activeSpecialColor, activeShiftColor)
+        } else {
+            drawTopBar(canvas, activeSpecialColor, activeShiftColor)
+        }
 
-        when (mode) {
-            KeyboardMode.CLIPBOARD -> drawClipboardPanel(canvas, activeKeyColor, activeSpecialColor)
-            KeyboardMode.EMOJI -> drawEmojiPanel(canvas, activeSpecialColor, activePressedColor)
-            KeyboardMode.TRANSLATE -> drawTranslatePanel(canvas, activeKeyColor, activeSpecialColor, activeShiftColor)
-            KeyboardMode.EDIT -> drawEditPanel(canvas, activeKeyColor, activeSpecialColor, activePressedColor)
-            else -> drawKeyboardKeys(canvas, activeKeyColor, activeSpecialColor, activePressedColor, activeShiftColor)
+        if (tlBarActive && tlSelectingLang) {
+            drawTranslateLangPicker(canvas, activeKeyColor, activeSpecialColor, activeShiftColor)
+        } else {
+            when (mode) {
+                KeyboardMode.CLIPBOARD -> drawClipboardPanel(canvas, activeKeyColor, activeSpecialColor)
+                KeyboardMode.EMOJI -> drawEmojiPanel(canvas, activeSpecialColor, activePressedColor)
+                KeyboardMode.EDIT -> drawEditPanel(canvas, activeKeyColor, activeSpecialColor, activePressedColor)
+                KeyboardMode.MENU -> drawMenuPanel(canvas, activeKeyColor, activeSpecialColor, activeShiftColor)
+                else -> drawKeyboardKeys(canvas, activeKeyColor, activeSpecialColor, activePressedColor, activeShiftColor)
+            }
         }
 
         if (popupKey != null && popupVariants.isNotEmpty()) {
             drawLongPressPopup(canvas, activeSpecialColor, activeShiftColor)
+        } else if (keyPreviewEnabled && previewKey != null && mode != KeyboardMode.EMOJI) {
+            drawKeyPreviewBubble(canvas, activeSpecialColor)
         }
 
         if (isResizeMode || resizeAnimProgress > 0.01f) {
@@ -842,9 +1021,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     else -> activeKeyColor
                 }
 
-                // Rectangular rounded keys (no circular pills)
-                val radius = cornerRadiusPx
-                canvas.drawRoundRect(key.bounds, radius, radius, bgPaint)
+                canvas.drawRoundRect(key.bounds, cornerRadiusPx, cornerRadiusPx, bgPaint)
 
                 val hint = key.hint
                 if (hint != null && mode == KeyboardMode.ALPHA) {
@@ -859,26 +1036,19 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
                 val iconColor = if (isShiftKeyActive || isEnterKey) colorActiveText else colorText
                 when (key.action) {
-                    KeyAction.SHIFT -> {
-                        KeyboardIcons.drawShift(
-                            canvas,
-                            key.bounds.centerX(),
-                            key.bounds.centerY(),
-                            density,
-                            iconColor,
-                            filled = shiftActive,
-                            capsLock = shiftState == ShiftState.CAPS_LOCK
-                        )
-                    }
-                    KeyAction.BACKSPACE -> {
-                        KeyboardIcons.drawBackspace(canvas, key.bounds.centerX(), key.bounds.centerY(), density, colorText)
-                    }
-                    KeyAction.ENTER -> {
-                        KeyboardIcons.drawEnter(canvas, key.bounds.centerX(), key.bounds.centerY(), density, colorActiveText)
-                    }
-                    KeyAction.MODE_EMOJI -> {
-                        KeyboardIcons.drawEmojiFace(canvas, key.bounds.centerX(), key.bounds.centerY(), density * 1.1f, colorText)
-                    }
+                    KeyAction.SHIFT -> KeyboardIcons.drawShift(
+                        canvas, key.bounds.centerX(), key.bounds.centerY(), density,
+                        iconColor, filled = shiftActive, capsLock = shiftState == ShiftState.CAPS_LOCK
+                    )
+                    KeyAction.BACKSPACE -> KeyboardIcons.drawBackspace(
+                        canvas, key.bounds.centerX(), key.bounds.centerY(), density, colorText
+                    )
+                    KeyAction.ENTER -> KeyboardIcons.drawEnter(
+                        canvas, key.bounds.centerX(), key.bounds.centerY(), density, colorActiveText
+                    )
+                    KeyAction.MODE_EMOJI -> KeyboardIcons.drawEmojiFace(
+                        canvas, key.bounds.centerX(), key.bounds.centerY(), density * 1.1f, colorText
+                    )
                     else -> {
                         val displayLabel = when {
                             key.action == KeyAction.SPACE && spaceGlideActive -> "◀  Cursor  ▶"
@@ -886,9 +1056,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
                             else -> key.label
                         }
                         textPaint.textSize = when {
-                            key.action == KeyAction.SPACE -> spaceTextSizePx
-                            displayLabel.length > 1 -> secondaryTextSizePx
-                            else -> primaryTextSizePx
+                            key.action == KeyAction.SPACE -> spaceTextSizePx * fontScale
+                            displayLabel.length > 1 -> secondaryTextSizePx * fontScale
+                            else -> primaryTextSizePx * fontScale
                         }
                         textPaint.color = if (isShiftKeyActive) colorActiveText else colorText
                         val fm = textPaint.fontMetrics
@@ -898,6 +1068,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    private fun drawKeyPreviewBubble(canvas: Canvas, panelColor: Int) {
+        val k = previewKey ?: return
+        if (k.isSpecial || k.action == KeyAction.SPACE) return
+        val w = maxOf(k.bounds.width() * 1.15f, 40f * density)
+        val h = 44f * density
+        val left = (k.bounds.centerX() - w / 2f).coerceIn(2f * density, width - w - 2f * density)
+        val top = (k.bounds.top - h - 4f * density).coerceAtLeast(2f * density)
+        previewBubbleRect.set(left, top, left + w, top + h)
+
+        bgPaint.color = panelColor
+        canvas.drawRoundRect(previewBubbleRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+
+        val label = if (isEffectiveShiftActive() && mode == KeyboardMode.ALPHA && k.label.length == 1) {
+            k.label.uppercase()
+        } else k.label
+        textPaint.color = colorText
+        textPaint.textSize = 24f * scaledDensity * fontScale
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+        canvas.drawText(label, previewBubbleRect.centerX(), previewBubbleRect.centerY() + baseline, textPaint)
     }
 
     private fun drawLongPressPopup(canvas: Canvas, panelColor: Int, activeColor: Int) {
@@ -929,9 +1121,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun drawTopBar(canvas: Canvas, specialColor: Int, activeColor: Int) {
         val btnR = 8f * density
 
-        bgPaint.color = if (isToolbarExpanded) activeColor else specialColor
-        canvas.drawRoundRect(gearBtnRect, btnR, btnR, bgPaint)
-        KeyboardIcons.drawGear(canvas, gearBtnRect.centerX(), gearBtnRect.centerY(), density, if (isToolbarExpanded) colorActiveText else colorText)
+        bgPaint.color = if (mode == KeyboardMode.MENU) activeColor else specialColor
+        canvas.drawRoundRect(menuBtnRect, btnR, btnR, bgPaint)
+        drawMenuGridIcon(canvas, menuBtnRect.centerX(), menuBtnRect.centerY(), if (mode == KeyboardMode.MENU) colorActiveText else colorText)
 
         bgPaint.color = if (mode == KeyboardMode.CLIPBOARD) activeColor else specialColor
         canvas.drawRoundRect(clipboardBtnRect, btnR, btnR, bgPaint)
@@ -941,58 +1133,85 @@ class KeyboardLayoutView @JvmOverloads constructor(
         canvas.drawRoundRect(emojiBtnRect, btnR, btnR, bgPaint)
         KeyboardIcons.drawEmojiFace(canvas, emojiBtnRect.centerX(), emojiBtnRect.centerY(), density, if (mode == KeyboardMode.EMOJI) colorActiveText else colorText)
 
-        bgPaint.color = if (mode == KeyboardMode.TRANSLATE) activeColor else specialColor
+        bgPaint.color = specialColor
         canvas.drawRoundRect(translateBtnRect, btnR, btnR, bgPaint)
-        KeyboardIcons.drawTranslate(canvas, translateBtnRect.centerX(), translateBtnRect.centerY(), density, if (mode == KeyboardMode.TRANSLATE) colorActiveText else colorText)
+        KeyboardIcons.drawTranslate(canvas, translateBtnRect.centerX(), translateBtnRect.centerY(), density, colorText)
 
         bgPaint.color = if (mode == KeyboardMode.EDIT) activeColor else specialColor
         canvas.drawRoundRect(editBtnRect, btnR, btnR, bgPaint)
         KeyboardIcons.drawEditCursor(canvas, editBtnRect.centerX(), editBtnRect.centerY(), density, if (mode == KeyboardMode.EDIT) colorActiveText else colorText)
 
-        if (isToolbarExpanded) {
-            textPaint.textSize = barTextSizePx
-            textPaint.color = colorText
-            val barFm = textPaint.fontMetrics
-            val barBaseline = -(barFm.ascent + barFm.descent) / 2f
+        bgPaint.color = specialColor
+        canvas.drawRoundRect(resizeBtnRect, btnR, btnR, bgPaint)
+        textPaint.color = colorText
+        textPaint.textSize = 14f * scaledDensity
+        val fm = textPaint.fontMetrics
+        canvas.drawText("⇕", resizeBtnRect.centerX(), resizeBtnRect.centerY() - (fm.ascent + fm.descent) / 2f, textPaint)
+    }
 
-            bgPaint.color = specialColor
-            canvas.drawRoundRect(toolbarResizeBtnRect, btnR, btnR, bgPaint)
-            canvas.drawText("⇕ Resize", toolbarResizeBtnRect.centerX(), toolbarResizeBtnRect.centerY() + barBaseline, textPaint)
+    private fun drawMenuGridIcon(canvas: Canvas, cx: Float, cy: Float, color: Int) {
+        bgPaint.color = color
+        val s = 4.2f * density
+        val g = 2.2f * density
+        canvas.drawRoundRect(cx - s - g / 2f, cy - s - g / 2f, cx - g / 2f, cy - g / 2f, 1.2f * density, 1.2f * density, bgPaint)
+        canvas.drawRoundRect(cx + g / 2f, cy - s - g / 2f, cx + s + g / 2f, cy - g / 2f, 1.2f * density, 1.2f * density, bgPaint)
+        canvas.drawRoundRect(cx - s - g / 2f, cy + g / 2f, cx - g / 2f, cy + s + g / 2f, 1.2f * density, 1.2f * density, bgPaint)
+        canvas.drawRoundRect(cx + g / 2f, cy + g / 2f, cx + s + g / 2f, cy + s + g / 2f, 1.2f * density, 1.2f * density, bgPaint)
+    }
 
-            canvas.drawRoundRect(toolbarPrefsBtnRect, btnR, btnR, bgPaint)
-            canvas.drawText("Settings", toolbarPrefsBtnRect.centerX(), toolbarPrefsBtnRect.centerY() + barBaseline, textPaint)
+    private fun drawTranslateBar(canvas: Canvas, specialColor: Int, activeColor: Int) {
+        val btnR = 8f * density
+        textPaint.textSize = barTextSizePx
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+
+        bgPaint.color = specialColor
+        canvas.drawRoundRect(tlCloseRect, btnR, btnR, bgPaint)
+        textPaint.color = colorText
+        canvas.drawText("←", tlCloseRect.centerX(), tlCloseRect.centerY() + baseline, textPaint)
+
+        bgPaint.color = if (tlSelectingLang) activeColor else specialColor
+        canvas.drawRoundRect(tlLangBtnRect, btnR, btnR, bgPaint)
+        textPaint.color = if (tlSelectingLang) colorActiveText else colorText
+        canvas.drawText("Auto → ${tlTargetLang.displayName.take(6)} ▾", tlLangBtnRect.centerX(), tlLangBtnRect.centerY() + baseline, textPaint)
+
+        // Live preview text in middle
+        val midLeft = tlLangBtnRect.right + 6f * density
+        val midRight = tlInsertBtnRect.left - 6f * density
+        val preview = when {
+            tlOutputText.isNotEmpty() -> tlOutputText.take(24)
+            tlInputText.isNotEmpty() -> tlInputText.take(24)
+            else -> "Type to translate..."
+        }
+        textPaint.color = if (tlOutputText.isNotEmpty()) colorText else colorHint
+        canvas.drawText(preview, (midLeft + midRight) / 2f, tlLangBtnRect.centerY() + baseline, textPaint)
+
+        bgPaint.color = if (tlOutputText.isNotEmpty()) activeColor else specialColor
+        canvas.drawRoundRect(tlInsertBtnRect, btnR, btnR, bgPaint)
+        textPaint.color = if (tlOutputText.isNotEmpty()) colorActiveText else colorHint
+        canvas.drawText("✓ TL", tlInsertBtnRect.centerX(), tlInsertBtnRect.centerY() + baseline, textPaint)
+    }
+
+    private fun drawTranslateLangPicker(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
+        textPaint.textSize = barTextSizePx
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+        for (i in tlLangList.indices) {
+            if (i >= tlLangGridRects.size) break
+            val lang = tlLangList[i]
+            val r = tlLangGridRects[i]
+            val selected = lang == tlTargetLang
+            bgPaint.color = if (selected) activeColor else keyColor
+            canvas.drawRoundRect(r, cornerRadiusPx, cornerRadiusPx, bgPaint)
+            textPaint.color = if (selected) colorActiveText else colorText
+            canvas.drawText(lang.displayName, r.centerX(), r.centerY() + baseline, textPaint)
         }
     }
 
     private fun drawEmojiPanel(canvas: Canvas, specialColor: Int, pressedColor: Int) {
         val activeColor = if (hasDynamicPalette) dynActiveColor else colorActive
 
-        // SVG-style category tabs bar
-        val tabRadius = 10f * density
-        bgPaint.color = specialColor
-        canvas.drawRoundRect(emojiCategoryBarRect, tabRadius, tabRadius, bgPaint)
-
-        for (i in emojiCategories.indices) {
-            val tabRect = emojiTabRects[i]
-            val cat = emojiCategories[i]
-            val isSelected = cat == currentEmojiCategory
-            if (isSelected) {
-                bgPaint.color = activeColor
-                canvas.drawRoundRect(
-                    tabRect.left + 2f * density,
-                    tabRect.top + 2f * density,
-                    tabRect.right - 2f * density,
-                    tabRect.bottom - 2f * density,
-                    tabRadius * 0.85f,
-                    tabRadius * 0.85f,
-                    bgPaint
-                )
-            }
-            val iconColor = if (isSelected) colorActiveText else colorText
-            KeyboardIcons.drawEmojiCategoryIcon(canvas, cat, tabRect.centerX(), tabRect.centerY(), density, iconColor)
-        }
-
-        // Scrollable emoji grid
+        // Scrollable emoji grid on TOP
         val cols = emojiCols.coerceAtLeast(1)
         val cellSize = emojiAreaRect.width() / cols
         emojiPaint.textSize = (cellSize * 0.58f).coerceIn(18f * scaledDensity, 28f * scaledDensity)
@@ -1016,13 +1235,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 if (i == emojiPressedIndex) {
                     bgPaint.color = pressedColor
                     canvas.drawRoundRect(
-                        cx - cellSize * 0.42f,
-                        cy - cellSize * 0.42f,
-                        cx + cellSize * 0.42f,
-                        cy + cellSize * 0.42f,
-                        8f * density,
-                        8f * density,
-                        bgPaint
+                        cx - cellSize * 0.42f, cy - cellSize * 0.42f,
+                        cx + cellSize * 0.42f, cy + cellSize * 0.42f,
+                        8f * density, 8f * density, bgPaint
                     )
                 }
                 canvas.drawText(currentEmojiList[i], cx, cy + baseline, emojiPaint)
@@ -1030,7 +1245,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
         canvas.restore()
 
-        // Clean rectangular footer: ABC | Category (count) | Backspace
+        // Category SVG tabs at BOTTOM (right above ABC / Delete footer)
+        val tabRadius = 10f * density
+        bgPaint.color = specialColor
+        canvas.drawRoundRect(emojiCategoryBarRect, tabRadius, tabRadius, bgPaint)
+
+        for (i in emojiCategories.indices) {
+            val tabRect = emojiTabRects[i]
+            val cat = emojiCategories[i]
+            val isSelected = cat == currentEmojiCategory
+            if (isSelected) {
+                bgPaint.color = activeColor
+                canvas.drawRoundRect(
+                    tabRect.left + 2f * density, tabRect.top + 2f * density,
+                    tabRect.right - 2f * density, tabRect.bottom - 2f * density,
+                    tabRadius * 0.85f, tabRadius * 0.85f, bgPaint
+                )
+            }
+            val iconColor = if (isSelected) colorActiveText else colorText
+            KeyboardIcons.drawEmojiCategoryIcon(canvas, cat, tabRect.centerX(), tabRect.centerY(), density, iconColor)
+        }
+
+        // Bottom footer: ABC | Category Name | Backspace
         val btnR = cornerRadiusPx
         textPaint.textSize = barTextSizePx
         val bfm = textPaint.fontMetrics
@@ -1042,8 +1278,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         canvas.drawText("ABC", emojiBackRect.centerX(), emojiBackRect.centerY() + bbase, textPaint)
 
         textPaint.color = colorHint
-        val statusLabel = "${currentEmojiCategory.label} (${currentEmojiList.size})"
-        canvas.drawText(statusLabel, width / 2f, emojiBackRect.centerY() + bbase, textPaint)
+        canvas.drawText("${currentEmojiCategory.label} (${currentEmojiList.size})", width / 2f, emojiBackRect.centerY() + bbase, textPaint)
 
         bgPaint.color = if (emojiPressedFooterBtn == 2) pressedColor else specialColor
         canvas.drawRoundRect(emojiDelRect, btnR, btnR, bgPaint)
@@ -1081,87 +1316,68 @@ class KeyboardLayoutView @JvmOverloads constructor(
         canvas.drawText("Clear", clipboardClearRect.centerX(), clipboardClearRect.centerY() + baseline, textPaint)
     }
 
-    private fun drawTranslatePanel(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
-        val btnR = cornerRadiusPx
-        textPaint.textSize = barTextSizePx
-        val fm = textPaint.fontMetrics
-        val baseline = -(fm.ascent + fm.descent) / 2f
-
-        // Header controls: Direction | Paste Clip | Clear
-        bgPaint.color = activeColor
-        canvas.drawRoundRect(tlDirBtnRect, btnR, btnR, bgPaint)
-        textPaint.color = colorActiveText
-        canvas.drawText(tlDirection.label, tlDirBtnRect.centerX(), tlDirBtnRect.centerY() + baseline, textPaint)
-
-        bgPaint.color = specialColor
-        canvas.drawRoundRect(tlPasteBtnRect, btnR, btnR, bgPaint)
-        textPaint.color = colorText
-        canvas.drawText("Paste Clip", tlPasteBtnRect.centerX(), tlPasteBtnRect.centerY() + baseline, textPaint)
-
-        canvas.drawRoundRect(tlClearBtnRect, btnR, btnR, bgPaint)
-        canvas.drawText("Clear", tlClearBtnRect.centerX(), tlClearBtnRect.centerY() + baseline, textPaint)
-
-        // Result box
-        val boxTop = tlDirBtnRect.bottom + 8f * density
-        val boxRect = RectF(10f * density, boxTop, width - 10f * density, boxTop + 48f * density)
-        bgPaint.color = keyColor
-        canvas.drawRoundRect(boxRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
-
-        val srcPreview = if (tlInputText.isEmpty()) "Tap phrase below or Paste Clip" else tlInputText.take(36)
-        val outPreview = if (tlOutputText.isEmpty()) "Offline Open-Source TL (ID ⇄ EN)" else "→ ${tlOutputText.take(36)}"
-        textPaint.color = colorHint
-        textPaint.textSize = 11.5f * scaledDensity
-        canvas.drawText(srcPreview, boxRect.centerX(), boxRect.top + 18f * density, textPaint)
-        textPaint.color = colorText
-        textPaint.textSize = 14f * scaledDensity
-        canvas.drawText(outPreview, boxRect.centerX(), boxRect.top + 38f * density, textPaint)
-
-        // Quick phrase chips
-        val phrases = if (tlDirection == TranslateData.Direction.ID_TO_EN) {
-            TranslateData.quickPhrasesIdToEn
-        } else {
-            TranslateData.quickPhrasesEnToId
-        }
-        textPaint.textSize = 12f * scaledDensity
-        for (i in tlPhraseRects.indices) {
-            if (i >= phrases.size) break
-            val r = tlPhraseRects[i]
-            bgPaint.color = keyColor
-            canvas.drawRoundRect(r, cornerRadiusPx * 0.8f, cornerRadiusPx * 0.8f, bgPaint)
-            textPaint.color = colorText
-            canvas.drawText(phrases[i].first, r.centerX(), r.centerY() + baseline, textPaint)
-        }
-
-        // Footer: ABC | Insert
-        bgPaint.color = specialColor
-        textPaint.textSize = barTextSizePx
-        textPaint.color = colorText
-        canvas.drawRoundRect(tlBackBtnRect, btnR, btnR, bgPaint)
-        canvas.drawText("ABC", tlBackBtnRect.centerX(), tlBackBtnRect.centerY() + baseline, textPaint)
-
-        bgPaint.color = if (tlOutputText.isNotEmpty()) activeColor else specialColor
-        textPaint.color = if (tlOutputText.isNotEmpty()) colorActiveText else colorHint
-        canvas.drawRoundRect(tlInsertBtnRect, btnR, btnR, bgPaint)
-        canvas.drawText("✓ Insert", tlInsertBtnRect.centerX(), tlInsertBtnRect.centerY() + baseline, textPaint)
-    }
-
     private fun drawEditPanel(canvas: Canvas, keyColor: Int, specialColor: Int, pressedColor: Int) {
         textPaint.textSize = barTextSizePx
         val fm = textPaint.fontMetrics
         val baseline = -(fm.ascent + fm.descent) / 2f
 
-        for (i in editButtons.indices) {
-            val item = editButtons[i]
-            bgPaint.color = if (i == pressedEditIndex) pressedColor else keyColor
-            canvas.drawRoundRect(item.rect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+        // Circular D-pad
+        bgPaint.color = specialColor
+        canvas.drawOval(editDpadBgRect, bgPaint)
+        bgPaint.color = if (pressedEditId == 5) pressedColor else keyColor
+        canvas.drawOval(editCenterRect, bgPaint)
+        textPaint.color = colorText
+        canvas.drawText("SELECT", editCenterRect.centerX(), editCenterRect.centerY() + baseline, textPaint)
+
+        textPaint.textSize = 15f * scaledDensity
+        val afm = textPaint.fontMetrics
+        val abase = -(afm.ascent + afm.descent) / 2f
+        canvas.drawText("▲", editUpRect.centerX(), editUpRect.centerY() + abase, textPaint)
+        canvas.drawText("▼", editDownRect.centerX(), editDownRect.centerY() + abase, textPaint)
+        canvas.drawText("◀", editLeftRect.centerX(), editLeftRect.centerY() + abase, textPaint)
+        canvas.drawText("▶", editRightRect.centerX(), editRightRect.centerY() + abase, textPaint)
+
+        // Side action buttons
+        textPaint.textSize = barTextSizePx
+        fun drawSideBtn(r: RectF, label: String, id: Int) {
+            bgPaint.color = if (pressedEditId == id) pressedColor else keyColor
+            canvas.drawRoundRect(r, cornerRadiusPx, cornerRadiusPx, bgPaint)
             textPaint.color = colorText
-            canvas.drawText(item.label, item.rect.centerX(), item.rect.centerY() + baseline, textPaint)
+            canvas.drawText(label, r.centerX(), r.centerY() + baseline, textPaint)
         }
+        drawSideBtn(editSelectAllRect, "Select All", 6)
+        drawSideBtn(editCopyRect, "Copy", 7)
+        drawSideBtn(editPasteRect, "Paste", 8)
+        drawSideBtn(editDelRect, "Delete", 9)
 
         bgPaint.color = specialColor
         textPaint.color = colorText
         canvas.drawRoundRect(editBackRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
         canvas.drawText("ABC", editBackRect.centerX(), editBackRect.centerY() + baseline, textPaint)
+    }
+
+    private fun drawMenuPanel(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
+        textPaint.textSize = 12f * scaledDensity
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+
+        for (i in menuTiles.indices) {
+            val tile = menuTiles[i]
+            bgPaint.color = when {
+                i == pressedMenuIndex -> colorPressed
+                tile.active -> activeColor
+                else -> keyColor
+            }
+            canvas.drawRoundRect(tile.rect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+            textPaint.color = if (tile.active) colorActiveText else colorText
+            canvas.drawText(tile.label, tile.rect.centerX(), tile.rect.centerY() + baseline, textPaint)
+        }
+
+        bgPaint.color = specialColor
+        textPaint.color = colorText
+        textPaint.textSize = barTextSizePx
+        canvas.drawRoundRect(menuBackRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+        canvas.drawText("ABC", menuBackRect.centerX(), menuBackRect.centerY() + baseline, textPaint)
     }
 
     private fun drawResizeOverlay(canvas: Canvas, btnBgColor: Int) {
@@ -1172,9 +1388,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         bgPaint.color = Color.argb(
             (Color.alpha(colorResizeOverlay) * alphaFactor).toInt(),
-            Color.red(colorResizeOverlay),
-            Color.green(colorResizeOverlay),
-            Color.blue(colorResizeOverlay)
+            Color.red(colorResizeOverlay), Color.green(colorResizeOverlay), Color.blue(colorResizeOverlay)
         )
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
@@ -1192,8 +1406,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         textPaint.color = colorText
         textPaint.alpha = alphaInt
         textPaint.textSize = 12f * scaledDensity
-        val pctLabel = "${(heightScale * 100f).toInt()}%"
-        canvas.drawText(pctLabel, centerIconRect.centerX(), centerIconRect.top - 10f * density, textPaint)
+        canvas.drawText("${(heightScale * 100f).toInt()}%", centerIconRect.centerX(), centerIconRect.top - 10f * density, textPaint)
 
         val scale = 0.85f + 0.15f * alphaFactor
         canvas.save()
@@ -1232,9 +1445,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (isResizeMode) {
-            return handleResizeTouch(event)
-        }
+        if (isResizeMode) return handleResizeTouch(event)
 
         val action = event.actionMasked
         val index = event.actionIndex
@@ -1246,7 +1457,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 val y = event.getY(index)
 
                 if (action == MotionEvent.ACTION_DOWN && y <= topBarHeightPx + 4f * density) {
-                    return handleTopBarTap(x, y)
+                    return if (tlBarActive) handleTranslateBarTap(x, y) else handleTopBarTap(x, y)
+                }
+
+                if (action == MotionEvent.ACTION_DOWN && tlBarActive && tlSelectingLang) {
+                    return handleTranslateLangTap(x, y)
                 }
 
                 if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.EMOJI) {
@@ -1257,40 +1472,40 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     return handleClipboardDown(x, y)
                 }
 
-                if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.TRANSLATE) {
-                    return handleTranslateDown(x, y)
-                }
-
                 if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.EDIT) {
                     return handleEditDown(x, y)
+                }
+
+                if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.MENU) {
+                    return handleMenuDown(x, y)
                 }
 
                 val pointerId = event.getPointerId(index)
                 val key = findKeyAt(x, y)
                 if (key != null) {
+                    if (hapticEnabled) {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
                     activePointers.put(pointerId, key)
                     longPressTriggeredPointers.put(pointerId, false)
+                    previewKey = key
 
                     if (key.action == KeyAction.SHIFT) {
                         shiftPointers.add(pointerId)
                         toggleShiftOrCapsLock()
                     } else if (key.action == KeyAction.SPACE) {
                         spaceGlidePointerId = pointerId
+                        spaceGlideStartX = x
                         spaceGlideLastX = x
                         spaceGlideActive = false
                     } else if (key.repeatable) {
                         handleKeyPress(key)
                         startKeyRepeat(pointerId, key)
                     } else {
-                        val variants = if (mode == KeyboardMode.ALPHA) {
-                            KeyPopupData.getVariants(key.label, isEffectiveShiftActive())
-                        } else emptyList()
-
+                        val variants = KeyPopupData.getVariants(key.label, isEffectiveShiftActive() && mode == KeyboardMode.ALPHA)
+                        handleKeyPress(key)
                         if (variants.isNotEmpty()) {
-                            handleKeyPress(key)
                             scheduleLongPress(pointerId, key, variants)
-                        } else {
-                            handleKeyPress(key)
                         }
                     }
                     invalidate()
@@ -1313,7 +1528,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     return true
                 }
 
-                // Update long-press popup selection if active
                 if (popupPointerId != MotionEvent.INVALID_POINTER_ID && popupVariants.isNotEmpty()) {
                     val pIdx = event.findPointerIndex(popupPointerId)
                     if (pIdx >= 0) {
@@ -1335,20 +1549,24 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     }
                 }
 
-                // Handle spacebar cursor glide
-                if (spaceGlidePointerId != MotionEvent.INVALID_POINTER_ID) {
+                if (spaceGlideEnabled && spaceGlidePointerId != MotionEvent.INVALID_POINTER_ID) {
                     val sIdx = event.findPointerIndex(spaceGlidePointerId)
                     if (sIdx >= 0) {
                         val sx = event.getX(sIdx)
-                        val dx = sx - spaceGlideLastX
-                        val stepPx = 14f * density
-                        if (abs(dx) >= stepPx) {
+                        if (!spaceGlideActive && abs(sx - spaceGlideStartX) > 18f * density) {
                             spaceGlideActive = true
-                            val steps = (dx / stepPx).toInt()
-                            val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                            repeat(abs(steps)) { listener?.onKeyEvent(keyCode) }
-                            spaceGlideLastX += steps * stepPx
+                            spaceGlideLastX = sx
                             invalidate()
+                        }
+                        if (spaceGlideActive) {
+                            val dx = sx - spaceGlideLastX
+                            val stepPx = 14f * density
+                            if (abs(dx) >= stepPx) {
+                                val steps = (dx / stepPx).toInt()
+                                val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                                repeat(abs(steps)) { listener?.onKeyEvent(keyCode) }
+                                spaceGlideLastX += steps * stepPx
+                            }
                         }
                     }
                 }
@@ -1364,6 +1582,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                         shiftPointers.remove(pointerId)
                         activePointers.remove(pointerId)
                         longPressTriggeredPointers.remove(pointerId)
+                        if (previewKey === current) previewKey = null
                         changed = true
                     }
                 }
@@ -1378,7 +1597,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 }
 
                 if (mode == KeyboardMode.EDIT && action == MotionEvent.ACTION_UP) {
-                    pressedEditIndex = -1
+                    pressedEditId = 0
                     if (editBackRect.contains(event.getX(index), event.getY(index))) {
                         mode = KeyboardMode.ALPHA
                     }
@@ -1386,13 +1605,22 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     return true
                 }
 
-                val pointerId = event.getPointerId(index)
+                if (mode == KeyboardMode.MENU && action == MotionEvent.ACTION_UP) {
+                    return handleMenuUp(event.getX(index), event.getY(index))
+                }
 
-                // Commit popup selected diacritic / number on release
+                val pointerId = event.getPointerId(index)
+                previewKey = null
+
                 if (pointerId == popupPointerId && popupVariants.isNotEmpty()) {
                     val chosen = popupVariants.getOrNull(popupSelectedIndex)
                     if (chosen != null) {
-                        listener?.onCommitReplace(1, chosen)
+                        if (tlBarActive) {
+                            if (tlInputText.isNotEmpty()) tlInputText = tlInputText.dropLast(1) + chosen
+                            tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                        } else {
+                            listener?.onCommitReplace(1, chosen)
+                        }
                     }
                     clearPopup()
                     activePointers.remove(pointerId)
@@ -1401,10 +1629,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     return true
                 }
 
-                // Commit space if user didn't glide cursor
                 if (pointerId == spaceGlidePointerId) {
                     if (!spaceGlideActive) {
-                        listener?.onText(" ")
+                        if (tlBarActive) {
+                            tlInputText += " "
+                            tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                        } else {
+                            listener?.onText(" ")
+                        }
                     }
                     spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
                     spaceGlideActive = false
@@ -1426,6 +1658,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 stopKeyRepeat()
                 cancelAllLongPresses()
                 clearPopup()
+                previewKey = null
                 spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
                 spaceGlideActive = false
                 activePointers.clear()
@@ -1435,7 +1668,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 emojiIsScrolling = false
                 emojiPressedIndex = -1
                 emojiPressedFooterBtn = 0
-                pressedEditIndex = -1
+                pressedEditId = 0
+                pressedMenuIndex = -1
                 recycleVelocityTracker()
                 invalidate()
                 return true
@@ -1445,14 +1679,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun handleTopBarTap(x: Float, y: Float): Boolean {
-        if (gearBtnRect.contains(x, y)) {
-            isToolbarExpanded = !isToolbarExpanded
+        if (menuBtnRect.contains(x, y)) {
+            stopKeyRepeat(); cancelAllLongPresses(); clearPopup()
+            mode = if (mode == KeyboardMode.MENU) KeyboardMode.ALPHA else KeyboardMode.MENU
+            if (mode == KeyboardMode.MENU) computeMenuBounds(width.toFloat(), height.toFloat())
             invalidate()
             return true
         }
         if (clipboardBtnRect.contains(x, y)) {
             stopKeyRepeat(); cancelAllLongPresses(); clearPopup()
-            isToolbarExpanded = false
             if (mode == KeyboardMode.CLIPBOARD) mode = KeyboardMode.ALPHA else {
                 refreshClipboardHistory(); mode = KeyboardMode.CLIPBOARD
             }
@@ -1461,7 +1696,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
         if (emojiBtnRect.contains(x, y)) {
             stopKeyRepeat(); cancelAllLongPresses(); clearPopup()
-            isToolbarExpanded = false
             if (mode == KeyboardMode.EMOJI) mode = KeyboardMode.ALPHA else {
                 loadEmojiCategory(currentEmojiCategory); mode = KeyboardMode.EMOJI
             }
@@ -1470,30 +1704,135 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
         if (translateBtnRect.contains(x, y)) {
             stopKeyRepeat(); cancelAllLongPresses(); clearPopup()
-            isToolbarExpanded = false
-            if (mode == KeyboardMode.TRANSLATE) mode = KeyboardMode.ALPHA else {
-                refreshTranslateFromClipboard(); mode = KeyboardMode.TRANSLATE
-            }
+            tlBarActive = true
+            tlSelectingLang = false
+            mode = KeyboardMode.ALPHA
             invalidate()
             return true
         }
         if (editBtnRect.contains(x, y)) {
             stopKeyRepeat(); cancelAllLongPresses(); clearPopup()
-            isToolbarExpanded = false
             mode = if (mode == KeyboardMode.EDIT) KeyboardMode.ALPHA else KeyboardMode.EDIT
             invalidate()
             return true
         }
-        if (isToolbarExpanded && toolbarResizeBtnRect.contains(x, y)) {
+        if (resizeBtnRect.contains(x, y)) {
             enterResizeMode()
             return true
         }
-        if (isToolbarExpanded && toolbarPrefsBtnRect.contains(x, y)) {
-            isToolbarExpanded = false
+        return true
+    }
+
+    private fun handleTranslateBarTap(x: Float, y: Float): Boolean {
+        if (tlCloseRect.contains(x, y)) {
+            tlBarActive = false
+            tlSelectingLang = false
+            tlInputText = ""
+            tlOutputText = ""
             invalidate()
-            listener?.onOpenSettings()
             return true
         }
+        if (tlLangBtnRect.contains(x, y)) {
+            tlSelectingLang = !tlSelectingLang
+            invalidate()
+            return true
+        }
+        if (tlInsertBtnRect.contains(x, y) && tlOutputText.isNotEmpty()) {
+            listener?.onText(tlOutputText)
+            tlInputText = ""
+            tlOutputText = ""
+            invalidate()
+            return true
+        }
+        return true
+    }
+
+    private fun handleTranslateLangTap(x: Float, y: Float): Boolean {
+        for (i in tlLangGridRects.indices) {
+            if (i < tlLangList.size && tlLangGridRects[i].contains(x, y)) {
+                tlTargetLang = tlLangList[i]
+                tlSelectingLang = false
+                tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                invalidate()
+                return true
+            }
+        }
+        return true
+    }
+
+    private fun handleMenuDown(x: Float, y: Float): Boolean {
+        pressedMenuIndex = -1
+        for (i in menuTiles.indices) {
+            if (menuTiles[i].rect.contains(x, y)) {
+                pressedMenuIndex = i
+                invalidate()
+                return true
+            }
+        }
+        return true
+    }
+
+    private fun handleMenuUp(x: Float, y: Float): Boolean {
+        if (menuBackRect.contains(x, y)) {
+            pressedMenuIndex = -1
+            mode = KeyboardMode.ALPHA
+            invalidate()
+            return true
+        }
+        val idx = pressedMenuIndex
+        pressedMenuIndex = -1
+        if (idx in menuTiles.indices && menuTiles[idx].rect.contains(x, y)) {
+            when (menuTiles[idx].id) {
+                "themes", "settings" -> {
+                    mode = KeyboardMode.ALPHA
+                    listener?.onOpenSettings()
+                }
+                "clipboard" -> {
+                    refreshClipboardHistory()
+                    mode = KeyboardMode.CLIPBOARD
+                }
+                "edit" -> mode = KeyboardMode.EDIT
+                "translate" -> {
+                    tlBarActive = !tlBarActive
+                    tlSelectingLang = false
+                    mode = KeyboardMode.ALPHA
+                }
+                "numrow" -> {
+                    showNumberRow = !showNumberRow
+                    listener?.onSettingToggled(MinimalKeyboardService.KEY_NUMBER_ROW, showNumberRow)
+                    computeMenuBounds(width.toFloat(), height.toFloat())
+                }
+                "haptic" -> {
+                    hapticEnabled = !hapticEnabled
+                    listener?.onSettingToggled(MinimalKeyboardService.KEY_HAPTIC, hapticEnabled)
+                    computeMenuBounds(width.toFloat(), height.toFloat())
+                }
+                "onehand" -> {
+                    oneHandedMode = (oneHandedMode + 1) % 3
+                    listener?.onSettingIntChanged(MinimalKeyboardService.KEY_ONE_HANDED, oneHandedMode)
+                    computeMenuBounds(width.toFloat(), height.toFloat())
+                }
+                "glide" -> {
+                    spaceGlideEnabled = !spaceGlideEnabled
+                    listener?.onSettingToggled(MinimalKeyboardService.KEY_SPACE_GLIDE, spaceGlideEnabled)
+                    computeMenuBounds(width.toFloat(), height.toFloat())
+                }
+                "resize" -> {
+                    mode = KeyboardMode.ALPHA
+                    enterResizeMode()
+                }
+                "numpad" -> {
+                    mode = KeyboardMode.NUMPAD
+                    relayoutAllKeys()
+                }
+                "popup" -> {
+                    keyPreviewEnabled = !keyPreviewEnabled
+                    listener?.onSettingToggled(MinimalKeyboardService.KEY_KEY_PREVIEW, keyPreviewEnabled)
+                    computeMenuBounds(width.toFloat(), height.toFloat())
+                }
+            }
+        }
+        invalidate()
         return true
     }
 
@@ -1594,81 +1933,24 @@ class KeyboardLayoutView @JvmOverloads constructor(
         return true
     }
 
-    private fun handleTranslateDown(x: Float, y: Float): Boolean {
-        if (tlBackBtnRect.contains(x, y)) {
-            mode = KeyboardMode.ALPHA
-            invalidate()
-            return true
-        }
-        if (tlDirBtnRect.contains(x, y)) {
-            tlDirection = if (tlDirection == TranslateData.Direction.ID_TO_EN) {
-                TranslateData.Direction.EN_TO_ID
-            } else {
-                TranslateData.Direction.ID_TO_EN
-            }
-            tlOutputText = TranslateData.translate(tlInputText, tlDirection)
-            invalidate()
-            return true
-        }
-        if (tlPasteBtnRect.contains(x, y)) {
-            val clip = clipboardManager.primaryClip
-            val text = if (clip != null && clip.itemCount > 0) {
-                clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
-            } else ""
-            if (text.isNotEmpty()) {
-                tlInputText = text.take(80)
-                tlOutputText = TranslateData.translate(tlInputText, tlDirection)
-                invalidate()
-            }
-            return true
-        }
-        if (tlClearBtnRect.contains(x, y)) {
-            tlInputText = ""
-            tlOutputText = ""
-            invalidate()
-            return true
-        }
-        if (tlInsertBtnRect.contains(x, y) && tlOutputText.isNotEmpty()) {
-            listener?.onText(tlOutputText)
-            return true
-        }
-        val phrases = if (tlDirection == TranslateData.Direction.ID_TO_EN) {
-            TranslateData.quickPhrasesIdToEn
-        } else {
-            TranslateData.quickPhrasesEnToId
-        }
-        for (i in tlPhraseRects.indices) {
-            if (i < phrases.size && tlPhraseRects[i].contains(x, y)) {
-                tlInputText = phrases[i].first
-                tlOutputText = phrases[i].second
-                invalidate()
-                return true
-            }
-        }
-        return true
-    }
-
     private fun handleEditDown(x: Float, y: Float): Boolean {
         if (editBackRect.contains(x, y)) {
             mode = KeyboardMode.ALPHA
             invalidate()
             return true
         }
-        for (i in editButtons.indices) {
-            val item = editButtons[i]
-            if (item.rect.contains(x, y)) {
-                pressedEditIndex = i
-                if (item.contextAction != 0) {
-                    listener?.onContextAction(item.contextAction)
-                } else if (item.keyCode == KeyEvent.KEYCODE_DEL) {
-                    listener?.onDelete()
-                } else if (item.keyCode != 0) {
-                    listener?.onKeyEvent(item.keyCode)
-                }
-                invalidate()
-                return true
-            }
+        when {
+            editUpRect.contains(x, y) -> { pressedEditId = 1; listener?.onKeyEvent(KeyEvent.KEYCODE_DPAD_UP) }
+            editDownRect.contains(x, y) -> { pressedEditId = 2; listener?.onKeyEvent(KeyEvent.KEYCODE_DPAD_DOWN) }
+            editLeftRect.contains(x, y) -> { pressedEditId = 3; listener?.onKeyEvent(KeyEvent.KEYCODE_DPAD_LEFT) }
+            editRightRect.contains(x, y) -> { pressedEditId = 4; listener?.onKeyEvent(KeyEvent.KEYCODE_DPAD_RIGHT) }
+            editCenterRect.contains(x, y) -> { pressedEditId = 5; listener?.onContextAction(android.R.id.selectAll) }
+            editSelectAllRect.contains(x, y) -> { pressedEditId = 6; listener?.onContextAction(android.R.id.selectAll) }
+            editCopyRect.contains(x, y) -> { pressedEditId = 7; listener?.onContextAction(android.R.id.copy) }
+            editPasteRect.contains(x, y) -> { pressedEditId = 8; listener?.onContextAction(android.R.id.paste) }
+            editDelRect.contains(x, y) -> { pressedEditId = 9; listener?.onDelete() }
         }
+        invalidate()
         return true
     }
 
@@ -1684,7 +1966,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun handleResizeTouch(event: MotionEvent): Boolean {
         val touchSlop = 40f * density
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val baseRowHeightDp = if (isLandscape) 52f else 66f
+        val baseRowHeightDp = if (isLandscape) 50f else 64f
         val baseTotalHeightPx = 4f * baseRowHeightDp * density
 
         when (event.actionMasked) {
@@ -1726,18 +2008,22 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (resizePressedBtn == 1 && !resetBtnRect.contains(event.x, event.y)) {
-                    resizePressedBtn = 0
-                    invalidate()
+                    resizePressedBtn = 0; invalidate()
                 } else if (resizePressedBtn == 2 && !doneBtnRect.contains(event.x, event.y)) {
-                    resizePressedBtn = 0
-                    invalidate()
+                    resizePressedBtn = 0; invalidate()
                 }
+
+                // Throttle IME window requestLayout to >= 32ms & >= 1.5% step to prevent WindowManager jumping
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastResizeLayoutMs < 32L) return true
+
                 val dy = event.rawY - dragStartY
                 when (dragTarget) {
                     DragTarget.TOP_HANDLE -> {
                         val targetScale = (dragStartScale - dy / baseTotalHeightPx)
                             .coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
-                        if (abs(targetScale - heightScale) >= 0.002f) {
+                        if (abs(targetScale - heightScale) >= 0.015f) {
+                            lastResizeLayoutMs = now
                             heightScale = targetScale
                         }
                     }
@@ -1745,7 +2031,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     DragTarget.CENTER_HANDLE -> {
                         val targetDp = (dragStartBottomDp - dy / density)
                             .coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
-                        if (abs(targetDp - bottomOffsetDp) >= 0.25f) {
+                        if (abs(targetDp - bottomOffsetDp) >= 2.0f) {
+                            lastResizeLayoutMs = now
                             bottomOffsetDp = targetDp
                         }
                     }
@@ -1758,8 +2045,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     animateResetResize()
                 } else if (resizePressedBtn == 2 && doneBtnRect.contains(event.x, event.y)) {
                     listener?.onResizeFinished(heightScale, bottomOffsetDp)
-                    animateResizeOverlay(0f) {
-                        isResizeMode = false
+                    animateResizeOverlay(0f) { isResizeMode = false }
+                } else if (dragTarget != DragTarget.NONE) {
+                    val dy = event.rawY - dragStartY
+                    if (dragTarget == DragTarget.TOP_HANDLE) {
+                        heightScale = (dragStartScale - dy / baseTotalHeightPx).coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+                    } else {
+                        bottomOffsetDp = (dragStartBottomDp - dy / density).coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
                     }
                 }
                 resizePressedBtn = 0
@@ -1781,6 +2073,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         stopKeyRepeat()
         cancelAllLongPresses()
         clearPopup()
+        previewKey = null
         recycleVelocityTracker()
         resizeAnimator?.cancel()
         resetAnimator?.cancel()
@@ -1840,22 +2133,35 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun handleKeyPress(key: KeySpec) {
         when (key.action) {
             KeyAction.SHIFT -> toggleShiftOrCapsLock()
-            KeyAction.BACKSPACE -> listener?.onDelete()
-            KeyAction.ENTER -> listener?.onKeyEvent(KeyEvent.KEYCODE_ENTER)
-            KeyAction.SPACE -> listener?.onText(" ")
+            KeyAction.BACKSPACE -> {
+                if (tlBarActive) {
+                    if (tlInputText.isNotEmpty()) tlInputText = tlInputText.dropLast(1)
+                    tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                } else {
+                    listener?.onDelete()
+                }
+            }
+            KeyAction.ENTER -> {
+                if (tlBarActive && tlOutputText.isNotEmpty()) {
+                    listener?.onText(tlOutputText)
+                    tlInputText = ""
+                    tlOutputText = ""
+                } else {
+                    listener?.onKeyEvent(KeyEvent.KEYCODE_ENTER)
+                }
+            }
+            KeyAction.SPACE -> {
+                if (tlBarActive) {
+                    tlInputText += " "
+                    tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                } else {
+                    listener?.onText(" ")
+                }
+            }
             KeyAction.KEY_EVENT -> listener?.onKeyEvent(key.keyCode)
-            KeyAction.MODE_SYMBOLS_1 -> {
-                stopKeyRepeat()
-                mode = KeyboardMode.SYMBOLS_1
-            }
-            KeyAction.MODE_SYMBOLS_2 -> {
-                stopKeyRepeat()
-                mode = KeyboardMode.SYMBOLS_2
-            }
-            KeyAction.MODE_ALPHA -> {
-                stopKeyRepeat()
-                mode = KeyboardMode.ALPHA
-            }
+            KeyAction.MODE_SYMBOLS_1 -> { stopKeyRepeat(); mode = KeyboardMode.SYMBOLS_1 }
+            KeyAction.MODE_SYMBOLS_2 -> { stopKeyRepeat(); mode = KeyboardMode.SYMBOLS_2 }
+            KeyAction.MODE_ALPHA -> { stopKeyRepeat(); mode = KeyboardMode.ALPHA }
             KeyAction.MODE_EMOJI -> {
                 stopKeyRepeat()
                 loadEmojiCategory(currentEmojiCategory)
@@ -1868,7 +2174,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 } else {
                     raw
                 }
-                listener?.onText(out)
+                if (tlBarActive) {
+                    tlInputText += out
+                    tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                } else {
+                    listener?.onText(out)
+                }
                 if (shiftState == ShiftState.SHIFTED && shiftPointers.isEmpty() && mode == KeyboardMode.ALPHA) {
                     shiftState = ShiftState.OFF
                 }
@@ -1881,9 +2192,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
         popupKey = key
         popupVariants = variants
         popupSelectedIndex = 0
+        previewKey = null
 
-        val itemW = 38f * density
-        val itemH = 44f * density
+        val itemW = 36f * density
+        val itemH = 42f * density
         val pad = 4f * density
         val totalW = variants.size * itemW + pad * 2
         val totalH = itemH + pad * 2
@@ -1954,9 +2266,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     companion object {
-        private const val REPEAT_INITIAL_DELAY_MS = 300L
-        private const val REPEAT_INTERVAL_MS = 42L
-        private const val LONG_PRESS_DELAY_MS = 240L
+        private const val REPEAT_INITIAL_DELAY_MS = 280L
+        private const val REPEAT_INTERVAL_MS = 38L
+        private const val LONG_PRESS_DELAY_MS = 230L
         private const val DOUBLE_TAP_CAPS_MS = 350L
         const val MIN_HEIGHT_SCALE = 0.65f
         const val MAX_HEIGHT_SCALE = 1.60f
