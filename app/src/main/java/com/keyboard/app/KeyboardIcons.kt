@@ -156,6 +156,51 @@ object KeyboardIcons {
         canvas.drawLine(cx - 6.5f * d, cy + 1.5f * d, cx - 2.5f * d, cy + 5.2f * d, strokePaint)
     }
 
+    fun drawEnterAction(canvas: Canvas, cx: Float, cy: Float, d: Float, color: Int, imeAction: Int) {
+        strokePaint.color = color
+        strokePaint.strokeWidth = 2.0f * d
+        when (imeAction) {
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEND -> {
+                // Paper-plane send icon
+                path.reset()
+                path.moveTo(cx - 6.5f * d, cy - 5.5f * d)
+                path.lineTo(cx + 7.5f * d, cy)
+                path.lineTo(cx - 6.5f * d, cy + 5.5f * d)
+                path.lineTo(cx - 3.5f * d, cy)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawLine(cx - 3.5f * d, cy, cx + 3.0f * d, cy, strokePaint)
+            }
+            android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH -> {
+                // Magnifying glass
+                canvas.drawCircle(cx - 1.5f * d, cy - 1.5f * d, 4.8f * d, strokePaint)
+                canvas.drawLine(cx + 2.0f * d, cy + 2.0f * d, cx + 6.5f * d, cy + 6.5f * d, strokePaint)
+            }
+            android.view.inputmethod.EditorInfo.IME_ACTION_DONE -> {
+                // Checkmark
+                path.reset()
+                path.moveTo(cx - 6.0f * d, cy + 0.5f * d)
+                path.lineTo(cx - 1.5f * d, cy + 5.0f * d)
+                path.lineTo(cx + 6.5f * d, cy - 4.5f * d)
+                canvas.drawPath(path, strokePaint)
+            }
+            android.view.inputmethod.EditorInfo.IME_ACTION_NEXT -> {
+                // Arrow to vertical bar
+                canvas.drawLine(cx - 6.5f * d, cy, cx + 3.0f * d, cy, strokePaint)
+                canvas.drawLine(cx - 0.5f * d, cy - 3.8f * d, cx + 3.0f * d, cy, strokePaint)
+                canvas.drawLine(cx - 0.5f * d, cy + 3.8f * d, cx + 3.0f * d, cy, strokePaint)
+                canvas.drawLine(cx + 5.8f * d, cy - 4.5f * d, cx + 5.8f * d, cy + 4.5f * d, strokePaint)
+            }
+            android.view.inputmethod.EditorInfo.IME_ACTION_GO -> {
+                // Right arrow
+                canvas.drawLine(cx - 6.5f * d, cy, cx + 6.5f * d, cy, strokePaint)
+                canvas.drawLine(cx + 2.0f * d, cy - 4.2f * d, cx + 6.5f * d, cy, strokePaint)
+                canvas.drawLine(cx + 2.0f * d, cy + 4.2f * d, cx + 6.5f * d, cy, strokePaint)
+            }
+            else -> drawEnter(canvas, cx, cy, d, color)
+        }
+    }
+
     fun drawMic(canvas: Canvas, cx: Float, cy: Float, d: Float, color: Int) {
         strokePaint.color = color
         strokePaint.strokeWidth = 1.6f * d

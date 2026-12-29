@@ -47,6 +47,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         fun onText(text: String)
         fun onDelete()
         fun onKeyEvent(keyCode: Int)
+        fun onEnterAction(forceNewline: Boolean) {}
         fun onKeyEventWithMeta(keyCode: Int, metaState: Int) {}
         fun onContextAction(actionId: Int) {}
         fun onCommitReplace(deleteCount: Int, text: String) {}
@@ -590,7 +591,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val emojiScroller = OverScroller(context)
     private var velocityTracker: VelocityTracker? = null
 
-    fun setInputTypeClass(inputType: Int) {
+    private var currentImeAction: Int = android.view.inputmethod.EditorInfo.IME_ACTION_NONE
+
+    fun setEditorInfo(inputType: Int, imeOptions: Int) {
+        val noEnterAction = (imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        currentImeAction = if (noEnterAction) {
+            android.view.inputmethod.EditorInfo.IME_ACTION_NONE
+        } else {
+            imeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
+        }
         val cls = inputType and InputType.TYPE_MASK_CLASS
         val shouldNumpad = cls == InputType.TYPE_CLASS_NUMBER ||
             cls == InputType.TYPE_CLASS_PHONE ||
@@ -598,12 +607,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
         if (shouldNumpad && mode != KeyboardMode.NUMPAD) {
             mode = KeyboardMode.NUMPAD
             if (width > 0 && height > 0) relayoutAllKeys()
-            invalidate()
         } else if (!shouldNumpad && mode == KeyboardMode.NUMPAD) {
             mode = KeyboardMode.ALPHA
             if (width > 0 && height > 0) relayoutAllKeys()
-            invalidate()
         }
+        invalidate()
     }
 
     private fun loadEmojiCategory(category: EmojiData.Category) {
@@ -1260,9 +1268,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     KeyAction.BACKSPACE -> KeyboardIcons.drawBackspace(
                         canvas, key.bounds.centerX(), key.bounds.centerY(), density, colorText
                     )
-                    KeyAction.ENTER -> KeyboardIcons.drawEnter(
-                        canvas, key.bounds.centerX(), key.bounds.centerY(), density, colorActiveText
-                    )
+                    KeyAction.ENTER -> {
+                        val effectiveAction = if (isEffectiveShiftActive()) {
+                            android.view.inputmethod.EditorInfo.IME_ACTION_NONE
+                        } else currentImeAction
+                        KeyboardIcons.drawEnterAction(
+                            canvas, key.bounds.centerX(), key.bounds.centerY(), density, colorActiveText, effectiveAction
+                        )
+                    }
                     KeyAction.MODE_EMOJI -> KeyboardIcons.drawEmojiFace(
                         canvas, key.bounds.centerX(), key.bounds.centerY(), density * 1.1f, colorText
                     )
@@ -1746,6 +1759,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
                         spaceGlideActive = false
                         spaceLangMenuTriggered = false
                         scheduleSpaceLongPress(pointerId)
+                    } else if (key.action == KeyAction.ENTER) {
+                        val enterVariants = listOf("↵", "➤")
+                        scheduleLongPress(pointerId, key, enterVariants)
                     } else if (key.repeatable) {
                         handleKeyPress(key)
                         startKeyRepeat(pointerId, key)
@@ -1867,7 +1883,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
                 if (pointerId == popupPointerId && popupVariants.isNotEmpty()) {
                     val chosen = popupVariants.getOrNull(popupSelectedIndex)
-                    if (chosen != null) {
+                    if (popupKey?.action == KeyAction.ENTER) {
+                        if (chosen == "↵") {
+                            listener?.onEnterAction(forceNewline = true)
+                        } else {
+                            listener?.onEnterAction(forceNewline = false)
+                        }
+                    } else if (chosen != null) {
                         if (tlBarActive) {
                             if (tlInputText.isNotEmpty()) tlInputText = tlInputText.dropLast(1) + chosen
                             tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
@@ -1880,6 +1902,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     longPressTriggeredPointers.remove(pointerId)
                     invalidate()
                     return true
+                }
+
+                // Normal Enter tap (popup was not triggered)
+                val releasedKey = activePointers.get(pointerId)
+                if (releasedKey?.action == KeyAction.ENTER && longPressTriggeredPointers.get(pointerId) != true) {
+                    handleKeyPress(releasedKey)
                 }
 
                 if (pointerId == spaceGlidePointerId) {
@@ -2466,7 +2494,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     tlInputText = ""
                     tlOutputText = ""
                 } else {
-                    listener?.onKeyEvent(KeyEvent.KEYCODE_ENTER)
+                    listener?.onEnterAction(forceNewline = isEffectiveShiftActive())
                 }
             }
             KeyAction.SPACE -> {

@@ -14,6 +14,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
 
     private lateinit var hardwareMonitor: HardwareKeyboardMonitor
     private var keyboardView: KeyboardLayoutView? = null
+    private var currentImeOptions: Int = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -46,7 +47,8 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val view = keyboardView ?: return
         view.exitResizeMode()
         applySavedPreferences(view)
-        view.setInputTypeClass(info?.inputType ?: 0)
+        currentImeOptions = info?.imeOptions ?: 0
+        view.setEditorInfo(info?.inputType ?: 0, currentImeOptions)
         // Commit any Speech-to-Text result returned by VoiceInputActivity
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val pendingVoice = prefs.getString(KEY_PENDING_VOICE_TEXT, null)
@@ -119,6 +121,23 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
 
     override fun onKeyEvent(keyCode: Int) {
         onKeyEventWithMeta(keyCode, 0)
+    }
+
+    override fun onEnterAction(forceNewline: Boolean) {
+        val ic = currentInputConnection ?: return
+        if (forceNewline) {
+            onKeyEvent(KeyEvent.KEYCODE_ENTER)
+            return
+        }
+        val noEnterAction = (currentImeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val action = currentImeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
+        if (!noEnterAction && action != android.view.inputmethod.EditorInfo.IME_ACTION_NONE &&
+            action != android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
+        ) {
+            ic.performEditorAction(action)
+        } else {
+            onKeyEvent(KeyEvent.KEYCODE_ENTER)
+        }
     }
 
     override fun onKeyEventWithMeta(keyCode: Int, metaState: Int) {
