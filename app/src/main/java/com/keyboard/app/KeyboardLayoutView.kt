@@ -329,6 +329,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val pinnedSlotRects = mutableListOf<RectF>()
     private var menuDragStartX = 0f
     private var menuIsSwiping = false
+    private var menuSlideOffsetX = 0f
+    private var menuSlideAnimator: android.animation.ValueAnimator? = null
     private var pressedMenuIndex = -1
 
     // Lightweight in-memory clipboard history
@@ -1661,6 +1663,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
             strokePaint.alpha = 255
         }
 
+        canvas.save()
+        canvas.clipRect(menuFrameRect.left - 4f * density, menuFrameRect.top - 4f * density, menuFrameRect.right + 4f * density, menuFrameRect.bottom + 4f * density)
+        canvas.translate(menuSlideOffsetX, 0f)
         for (i in menuTiles.indices) {
             val tile = menuTiles[i]
             val pillR = tile.rect.height() / 2f
@@ -1687,6 +1692,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 canvas.drawText(if (isPinned) "✓" else "›", tile.rect.right - 16f * density, cy + chevBase, chevronPaint)
             }
         }
+        canvas.restore()
 
         val btnR = menuBackRect.height() / 2f
         bgPaint.color = specialColor
@@ -1908,9 +1914,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 if (mode == KeyboardMode.MENU && menuPageCount > 1) {
                     val dx = event.getX(0) - menuDragStartX
-                    if (abs(dx) > 24f * density) {
+                    if (abs(dx) > 18f * density) {
                         menuIsSwiping = true
                         pressedMenuIndex = -1
+                        menuSlideOffsetX = dx * 0.45f
+                        invalidate()
                     }
                     return true
                 }
@@ -2231,19 +2239,36 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
     }
 
+    private fun animateMenuPageTo(targetPage: Int, fromOffsetX: Float) {
+        menuPage = targetPage.coerceIn(0, (menuPageCount - 1).coerceAtLeast(0))
+        computeMenuBounds(width.toFloat(), height.toFloat())
+        menuSlideAnimator?.cancel()
+        menuSlideAnimator = android.animation.ValueAnimator.ofFloat(fromOffsetX, 0f).apply {
+            duration = 220L
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { anim ->
+                menuSlideOffsetX = anim.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
     private fun handleMenuUp(x: Float, y: Float): Boolean {
         if (menuIsSwiping && menuPageCount > 1) {
             val dx = x - menuDragStartX
             menuIsSwiping = false
             pressedMenuIndex = -1
             if (abs(dx) > 48f * density) {
-                menuPage = if (dx < 0f) {
-                    (menuPage + 1).coerceAtMost(menuPageCount - 1)
+                val next = if (dx < 0f) menuPage + 1 else menuPage - 1
+                if (next in 0 until menuPageCount) {
+                    val startFrom = if (dx < 0f) width * 0.35f else -width * 0.35f
+                    animateMenuPageTo(next, startFrom)
                 } else {
-                    (menuPage - 1).coerceAtLeast(0)
+                    animateMenuPageTo(menuPage, menuSlideOffsetX)
                 }
-                computeMenuBounds(width.toFloat(), height.toFloat())
-                invalidate()
+            } else {
+                animateMenuPageTo(menuPage, menuSlideOffsetX)
             }
             return true
         }
@@ -2571,9 +2596,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 if (mode == KeyboardMode.MENU && menuPageCount > 1) {
                     val dx = event.getX(0) - menuDragStartX
-                    if (abs(dx) > 24f * density) {
+                    if (abs(dx) > 18f * density) {
                         menuIsSwiping = true
                         pressedMenuIndex = -1
+                        menuSlideOffsetX = dx * 0.45f
+                        invalidate()
                     }
                     return true
                 }
