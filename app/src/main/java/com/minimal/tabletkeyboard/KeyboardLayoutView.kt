@@ -626,6 +626,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
                         handleKeyPress(key)
                         startKeyRepeat(pointerId, key)
                     } else if (key.hint != null) {
+                        // Zero-latency: emit letter immediately on ACTION_DOWN.
+                        // Long-press replaces it with the hint digit (1-0).
+                        handleKeyPress(key)
                         scheduleLongPress(pointerId, key)
                     } else {
                         handleKeyPress(key)
@@ -664,10 +667,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 shiftPointers.remove(pointerId)
                 activePointers.remove(pointerId)
                 longPressTriggeredPointers.remove(pointerId)
-
-                if (current != null && !wasLongPressed && !current.repeatable && current.hint != null) {
-                    handleKeyPress(current)
-                }
                 invalidate()
                 return true
             }
@@ -806,7 +805,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val runnable = Runnable {
             if (activePointers.get(pointerId) === key) {
                 longPressTriggeredPointers.put(pointerId, true)
-                key.hint?.let { listener?.onText(it) }
+                key.hint?.let {
+                    listener?.onDelete()
+                    listener?.onText(it)
+                }
                 invalidate()
             }
         }
