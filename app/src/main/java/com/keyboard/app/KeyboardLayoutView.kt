@@ -1656,7 +1656,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
             canvas.drawText("Tap item to pin / unpin", width / 2f, menuFrameRect.top - 7f * density, textPaint)
             textPaint.alpha = prevAlpha
 
-            strokePaint.color = colorResizeAccent
+            strokePaint.color = if (hasDynamicPalette) dynAccentColor else colorResizeAccent
             strokePaint.alpha = (menuEditAnim * 255f).toInt().coerceIn(0, 255)
             strokePaint.strokeWidth = 1.6f * density
             canvas.drawRoundRect(menuFrameRect, 18f * density, 18f * density, strokePaint)

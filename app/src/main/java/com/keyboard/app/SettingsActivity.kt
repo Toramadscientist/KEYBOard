@@ -400,6 +400,8 @@ class SettingsActivity : Activity() {
         currentPage = page
         headerTitle.text = title
         backBtn.visibility = if (page == 0) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.preview_container).visibility =
+            if (page == 2 || page == 4 || page == 6) View.VISIBLE else View.GONE
         pageHome.visibility = if (page == 0) View.VISIBLE else View.GONE
         pageSetup.visibility = if (page == 1) View.VISIBLE else View.GONE
         pageLayout.visibility = if (page == 2) View.VISIBLE else View.GONE
