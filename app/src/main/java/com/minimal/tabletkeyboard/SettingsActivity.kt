@@ -2,14 +2,17 @@ package com.minimal.tabletkeyboard
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Button
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import java.io.File
 
 /**
- * Minimal settings screen with an emergency override toggle for physical keyboard
- * auto-hide and a keyboard height resize slider.
+ * Minimal settings screen with physical keyboard auto-hide override,
+ * height slider, and zero-permission custom wallpaper picker.
  */
 class SettingsActivity : Activity() {
 
@@ -24,6 +27,8 @@ class SettingsActivity : Activity() {
         val autoHideSwitch = findViewById<Switch>(R.id.switch_auto_hide)
         val heightSeekBar = findViewById<SeekBar>(R.id.seekbar_height)
         val heightValueView = findViewById<TextView>(R.id.tv_height_value)
+        val pickWallpaperBtn = findViewById<Button>(R.id.btn_pick_wallpaper)
+        val clearWallpaperBtn = findViewById<Button>(R.id.btn_clear_wallpaper)
         statusView = findViewById(R.id.tv_hardware_status)
 
         autoHideSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_AUTO_HIDE, true)
@@ -55,11 +60,45 @@ class SettingsActivity : Activity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
+        // Zero-permission gallery picker via Storage Access Framework
+        pickWallpaperBtn.setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+            startActivityForResult(intent, REQUEST_PICK_WALLPAPER)
+        }
+
+        clearWallpaperBtn.setOnClickListener {
+            val file = File(filesDir, KeyboardLayoutView.WALLPAPER_FILE_NAME)
+            if (file.exists()) {
+                file.delete()
+            }
+        }
+
         hardwareMonitor = HardwareKeyboardMonitor(this) { connected ->
             updateStatusText(connected)
         }
         hardwareMonitor.start()
         updateStatusText(hardwareMonitor.isPhysicalKeyboardConnected())
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_WALLPAPER && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val dest = File(filesDir, KeyboardLayoutView.WALLPAPER_FILE_NAME)
+                    dest.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+            } catch (_: Exception) {
+                // Ignore unreadable image streams gracefully
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -71,5 +110,9 @@ class SettingsActivity : Activity() {
         statusView.setText(
             if (connected) R.string.status_connected else R.string.status_disconnected
         )
+    }
+
+    companion object {
+        private const val REQUEST_PICK_WALLPAPER = 1001
     }
 }

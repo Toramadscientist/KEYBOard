@@ -38,6 +38,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.listener = this
         view.heightScale = getSavedHeightScale()
         view.bottomOffsetDp = getSavedBottomOffsetDp()
+        view.reloadWallpaper()
         keyboardView = view
         return root
     }
@@ -46,6 +47,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         super.onStartInputView(info, restarting)
         keyboardView?.heightScale = getSavedHeightScale()
         keyboardView?.bottomOffsetDp = getSavedBottomOffsetDp()
+        keyboardView?.reloadWallpaper()
     }
 
     override fun onEvaluateFullscreenMode(): Boolean {
