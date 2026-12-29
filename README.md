@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="icon-android-keyboard.svg" alt="KEYBOard Logo" width="128" height="128" />
+</p>
+
 # KEYBOard
 
 A lightweight, zero-bloat, open-source Android **Input Method Editor (IME)** designed for tablets and phones with automatic physical keyboard detection, multilingual layouts, and rich built-in productivity tools.
