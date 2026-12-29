@@ -323,6 +323,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var menuPage = 0
     private var menuPageCount = 2
     private var isMenuEditMode = false
+    private var menuEditAnim = 0f
+    private var menuEditAnimator: android.animation.ValueAnimator? = null
+    private val pinnedTopBarIds = mutableSetOf<String>()
     private var pressedMenuIndex = -1
 
     // Lightweight in-memory clipboard history
@@ -1095,7 +1098,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         )
 
         val cols = 2
-        val rows = 5
+        val rows = 4
         val perPage = cols * rows
         menuPageCount = (allItems.size + perPage - 1) / perPage
         menuPage = menuPage.coerceIn(0, (menuPageCount - 1).coerceAtLeast(0))
@@ -1103,7 +1106,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         val gapX = 10f * density
         val gapY = 8f * density
-        val gridTop = topPaddingPx + if (isMenuEditMode) 22f * density else 6f * density
+        val gridTop = topPaddingPx + 6f * density + 18f * density * menuEditAnim
         val gridBottom = footerTop - 8f * density
         menuFrameRect.set(pad - 3f * density, gridTop - 4f * density, totalWidth - pad + 3f * density, gridBottom + 4f * density)
         val cellW = (totalWidth - pad * 2 - gapX * (cols - 1)) / cols
@@ -1398,33 +1401,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private fun drawTopBar(canvas: Canvas, specialColor: Int, activeColor: Int) {
         val btnR = 8f * density
-
+        // Clean top bar: keep only the left Menu Grid trigger; rest is intentionally empty
         bgPaint.color = if (mode == KeyboardMode.MENU) activeColor else specialColor
         canvas.drawRoundRect(menuBtnRect, btnR, btnR, bgPaint)
         drawMenuGridIcon(canvas, menuBtnRect.centerX(), menuBtnRect.centerY(), if (mode == KeyboardMode.MENU) colorActiveText else colorText)
-
-        bgPaint.color = if (mode == KeyboardMode.EMOJI) activeColor else specialColor
-        canvas.drawRoundRect(emojiBtnRect, btnR, btnR, bgPaint)
-        KeyboardIcons.drawEmojiFace(canvas, emojiBtnRect.centerX(), emojiBtnRect.centerY(), density, if (mode == KeyboardMode.EMOJI) colorActiveText else colorText)
-
-        bgPaint.color = specialColor
-        canvas.drawRoundRect(translateBtnRect, btnR, btnR, bgPaint)
-        KeyboardIcons.drawTranslate(canvas, translateBtnRect.centerX(), translateBtnRect.centerY(), density, colorText)
-
-        bgPaint.color = specialColor
-        canvas.drawRoundRect(micBtnRect, btnR, btnR, bgPaint)
-        KeyboardIcons.drawMic(canvas, micBtnRect.centerX(), micBtnRect.centerY(), density, colorText)
-
-        bgPaint.color = if (mode == KeyboardMode.LANG_MENU) activeColor else specialColor
-        canvas.drawRoundRect(langBtnRect, btnR, btnR, bgPaint)
-        textPaint.color = if (mode == KeyboardMode.LANG_MENU) colorActiveText else colorText
-        textPaint.textSize = 11.5f * scaledDensity
-        val lfm = textPaint.fontMetrics
-        canvas.drawText(currentLang.code.uppercase(), langBtnRect.centerX(), langBtnRect.centerY() - (lfm.ascent + lfm.descent) / 2f, textPaint)
-
-        bgPaint.color = specialColor
-        canvas.drawRoundRect(resizeBtnRect, btnR, btnR, bgPaint)
-        KeyboardIcons.drawResize(canvas, resizeBtnRect.centerX(), resizeBtnRect.centerY(), density, colorText)
     }
 
     private fun drawMenuGridIcon(canvas: Canvas, cx: Float, cy: Float, color: Int) {
@@ -1649,13 +1629,19 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val chevBase = -(chevFm.ascent + chevFm.descent) / 2f
         val subPanelIds = setOf("clipboard", "edit", "numpad", "lang", "fn")
 
-        if (isMenuEditMode) {
+        if (menuEditAnim > 0.01f) {
+            val prevAlpha = textPaint.alpha
+            textPaint.alpha = (menuEditAnim * 255f).toInt().coerceIn(0, 255)
             textPaint.color = colorText
             textPaint.textSize = 12f * scaledDensity
-            canvas.drawText("Tahan / ketuk untuk menyesuaikan", width / 2f, menuFrameRect.top - 7f * density, textPaint)
+            canvas.drawText("Tap item to pin / unpin", width / 2f, menuFrameRect.top - 7f * density, textPaint)
+            textPaint.alpha = prevAlpha
+
             strokePaint.color = colorResizeAccent
+            strokePaint.alpha = (menuEditAnim * 255f).toInt().coerceIn(0, 255)
             strokePaint.strokeWidth = 1.6f * density
             canvas.drawRoundRect(menuFrameRect, 18f * density, 18f * density, strokePaint)
+            strokePaint.alpha = 255
         }
 
         for (i in menuTiles.indices) {
@@ -2184,19 +2170,34 @@ class KeyboardLayoutView @JvmOverloads constructor(
         return true
     }
 
+    private fun toggleMenuEditMode(enable: Boolean) {
+        if (isMenuEditMode == enable) return
+        isMenuEditMode = enable
+        menuEditAnimator?.cancel()
+        val target = if (enable) 1f else 0f
+        menuEditAnimator = android.animation.ValueAnimator.ofFloat(menuEditAnim, target).apply {
+            duration = 220L
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { anim ->
+                menuEditAnim = anim.animatedValue as Float
+                computeMenuBounds(width.toFloat(), height.toFloat())
+                invalidate()
+            }
+            start()
+        }
+    }
+
     private fun handleMenuUp(x: Float, y: Float): Boolean {
         if (menuBackRect.contains(x, y)) {
             pressedMenuIndex = -1
-            isMenuEditMode = false
+            toggleMenuEditMode(false)
             mode = KeyboardMode.ALPHA
             invalidate()
             return true
         }
         if (menuEditBtnRect.contains(x, y)) {
             pressedMenuIndex = -1
-            isMenuEditMode = !isMenuEditMode
-            computeMenuBounds(width.toFloat(), height.toFloat())
-            invalidate()
+            toggleMenuEditMode(!isMenuEditMode)
             return true
         }
         if (menuPageCount > 1 && menuPrevDotRect.contains(x, y)) {
@@ -2216,6 +2217,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val idx = pressedMenuIndex
         pressedMenuIndex = -1
         if (idx in menuTiles.indices && menuTiles[idx].rect.contains(x, y)) {
+            if (isMenuEditMode) {
+                val id = menuTiles[idx].id
+                if (pinnedTopBarIds.contains(id)) {
+                    pinnedTopBarIds.remove(id)
+                } else {
+                    pinnedTopBarIds.add(id)
+                }
+                invalidate()
+                return true
+            }
             when (menuTiles[idx].id) {
                 "themes", "settings" -> {
                     mode = KeyboardMode.ALPHA
