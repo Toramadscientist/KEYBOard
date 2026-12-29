@@ -9,5 +9,14 @@
         <item name="android:navigationBarColor">@color/m3_bg</item>
         <item name="android:textColorPrimary">@color/m3_on_surface</item>
         <item name="android:textColorSecondary">@color/m3_on_surface_variant</item>
+        <item name="android:seekBarStyle">@style/M3ExpressiveSeekBar</item>
+    </style>
+
+    <style name="M3ExpressiveSeekBar" parent="@android:style/Widget.DeviceDefault.SeekBar">
+        <item name="android:progressDrawable">@drawable/seekbar_m3_track</item>
+        <item name="android:thumb">@drawable/seekbar_m3_thumb</item>
+        <item name="android:minHeight">34dp</item>
+        <item name="android:maxHeight">34dp</item>
+        <item name="android:splitTrack">false</item>
     </style>
 </resources>

@@ -316,6 +316,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private data class MenuTile(val id: String, val label: String, var active: Boolean = false, val rect: RectF = RectF())
     private val menuTiles = mutableListOf<MenuTile>()
     private val menuBackRect = RectF()
+    private val menuEditBtnRect = RectF()
+    private val menuPrevDotRect = RectF()
+    private val menuNextDotRect = RectF()
+    private val menuFrameRect = RectF()
+    private var menuPage = 0
+    private var menuPageCount = 2
+    private var isMenuEditMode = false
     private var pressedMenuIndex = -1
 
     // Lightweight in-memory clipboard history
@@ -1060,18 +1067,23 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
         val footerH = 34f * density
         val footerTop = totalHeight - bottomPad - footerH
-        menuBackRect.set(pad, footerTop, pad + 80f * density, footerTop + footerH)
+        menuBackRect.set(pad, footerTop, pad + 64f * density, footerTop + footerH)
+        menuEditBtnRect.set(totalWidth - pad - 56f * density, footerTop, totalWidth - pad, footerTop + footerH)
+        val midX = totalWidth / 2f
+        val dotY = footerTop + footerH / 2f
+        menuPrevDotRect.set(midX - 28f * density, dotY - 14f * density, midX, dotY + 14f * density)
+        menuNextDotRect.set(midX, dotY - 14f * density, midX + 28f * density, dotY + 14f * density)
 
         val oneHandLabel = when (oneHandedMode) {
             1 -> "1-Hand: R"
             2 -> "1-Hand: L"
             else -> "One-handed"
         }
-        val items = listOf(
+        val allItems = listOf(
             Triple("clipboard", "Clipboard", false),
             Triple("edit", "Text Edit", false),
             Triple("translate", "Translate", tlBarActive),
-            Triple("voice", "Voice STT", false),
+            Triple("settings", "Settings", false),
             Triple("fn", "Ctrl/F1-12", mode == KeyboardMode.FN_KEYS || showFnKeysRow),
             Triple("sound", "Sound", soundEnabled),
             Triple("numrow", "Number Row", showNumberRow),
@@ -1083,20 +1095,26 @@ class KeyboardLayoutView @JvmOverloads constructor(
         )
 
         val cols = 2
-        val rows = 6
+        val rows = 5
+        val perPage = cols * rows
+        menuPageCount = (allItems.size + perPage - 1) / perPage
+        menuPage = menuPage.coerceIn(0, (menuPageCount - 1).coerceAtLeast(0))
+        val pageItems = allItems.drop(menuPage * perPage).take(perPage)
+
         val gapX = 10f * density
         val gapY = 8f * density
-        val gridTop = topPaddingPx + 4f * density
-        val gridBottom = footerTop - 6f * density
+        val gridTop = topPaddingPx + if (isMenuEditMode) 22f * density else 6f * density
+        val gridBottom = footerTop - 8f * density
+        menuFrameRect.set(pad - 3f * density, gridTop - 4f * density, totalWidth - pad + 3f * density, gridBottom + 4f * density)
         val cellW = (totalWidth - pad * 2 - gapX * (cols - 1)) / cols
         val cellH = ((gridBottom - gridTop - gapY * (rows - 1)) / rows).coerceAtLeast(32f * density)
 
-        for (i in items.indices) {
+        for (i in pageItems.indices) {
             val r = i / cols
             val c = i % cols
             val left = pad + c * (cellW + gapX)
             val top = gridTop + r * (cellH + gapY)
-            val (id, label, active) = items[i]
+            val (id, label, active) = pageItems[i]
             menuTiles.add(MenuTile(id, label, active, RectF(left, top, left + cellW, top + cellH)))
         }
     }
@@ -1631,6 +1649,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val chevBase = -(chevFm.ascent + chevFm.descent) / 2f
         val subPanelIds = setOf("clipboard", "edit", "numpad", "lang", "fn")
 
+        if (isMenuEditMode) {
+            textPaint.color = colorText
+            textPaint.textSize = 12f * scaledDensity
+            canvas.drawText("Tahan / ketuk untuk menyesuaikan", width / 2f, menuFrameRect.top - 7f * density, textPaint)
+            strokePaint.color = colorResizeAccent
+            strokePaint.strokeWidth = 1.6f * density
+            canvas.drawRoundRect(menuFrameRect, 18f * density, 18f * density, strokePaint)
+        }
+
         for (i in menuTiles.indices) {
             val tile = menuTiles[i]
             val pillR = tile.rect.height() / 2f
@@ -1660,6 +1687,31 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val baseline = -(fm.ascent + fm.descent) / 2f
         canvas.drawRoundRect(menuBackRect, btnR, btnR, bgPaint)
         canvas.drawText("✕", menuBackRect.centerX(), menuBackRect.centerY() + baseline, textPaint)
+
+        // Page indicator dots
+        if (menuPageCount > 1) {
+            val dotY = menuBackRect.centerY()
+            val spacing = 14f * density
+            val startX = width / 2f - spacing * (menuPageCount - 1) / 2f
+            for (p in 0 until menuPageCount) {
+                bgPaint.color = if (p == menuPage) colorText else colorHint
+                canvas.drawCircle(startX + p * spacing, dotY, 3.6f * density, bgPaint)
+            }
+        }
+
+        // Outlined Edit (pencil) / Done (checkmark) pill button
+        if (isMenuEditMode) {
+            bgPaint.color = activeColor
+            canvas.drawRoundRect(menuEditBtnRect, btnR, btnR, bgPaint)
+            textPaint.color = colorActiveText
+            canvas.drawText("✓", menuEditBtnRect.centerX(), menuEditBtnRect.centerY() + baseline, textPaint)
+        } else {
+            strokePaint.color = colorHint
+            strokePaint.strokeWidth = 1.4f * density
+            canvas.drawRoundRect(menuEditBtnRect, btnR, btnR, strokePaint)
+            textPaint.color = colorText
+            canvas.drawText("✎", menuEditBtnRect.centerX(), menuEditBtnRect.centerY() + baseline, textPaint)
+        }
     }
 
     private fun drawLangMenuPanel(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
@@ -2135,7 +2187,29 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun handleMenuUp(x: Float, y: Float): Boolean {
         if (menuBackRect.contains(x, y)) {
             pressedMenuIndex = -1
+            isMenuEditMode = false
             mode = KeyboardMode.ALPHA
+            invalidate()
+            return true
+        }
+        if (menuEditBtnRect.contains(x, y)) {
+            pressedMenuIndex = -1
+            isMenuEditMode = !isMenuEditMode
+            computeMenuBounds(width.toFloat(), height.toFloat())
+            invalidate()
+            return true
+        }
+        if (menuPageCount > 1 && menuPrevDotRect.contains(x, y)) {
+            pressedMenuIndex = -1
+            menuPage = (menuPage - 1 + menuPageCount) % menuPageCount
+            computeMenuBounds(width.toFloat(), height.toFloat())
+            invalidate()
+            return true
+        }
+        if (menuPageCount > 1 && menuNextDotRect.contains(x, y)) {
+            pressedMenuIndex = -1
+            menuPage = (menuPage + 1) % menuPageCount
+            computeMenuBounds(width.toFloat(), height.toFloat())
             invalidate()
             return true
         }
