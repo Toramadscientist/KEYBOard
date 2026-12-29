@@ -325,7 +325,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var isMenuEditMode = false
     private var menuEditAnim = 0f
     private var menuEditAnimator: android.animation.ValueAnimator? = null
-    private val pinnedTopBarIds = mutableSetOf<String>()
+    private val pinnedTopBarIds = mutableListOf<String>()
+    private val pinnedSlotRects = mutableListOf<RectF>()
+    private var menuDragStartX = 0f
+    private var menuIsSwiping = false
     private var pressedMenuIndex = -1
 
     // Lightweight in-memory clipboard history
@@ -1401,10 +1404,24 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private fun drawTopBar(canvas: Canvas, specialColor: Int, activeColor: Int) {
         val btnR = 8f * density
-        // Clean top bar: keep only the left Menu Grid trigger; rest is intentionally empty
+        // Clean top bar: left Menu Grid trigger + user-pinned items only
         bgPaint.color = if (mode == KeyboardMode.MENU) activeColor else specialColor
         canvas.drawRoundRect(menuBtnRect, btnR, btnR, bgPaint)
         drawMenuGridIcon(canvas, menuBtnRect.centerX(), menuBtnRect.centerY(), if (mode == KeyboardMode.MENU) colorActiveText else colorText)
+
+        pinnedSlotRects.clear()
+        val gap = 8f * density
+        val slotW = menuBtnRect.width()
+        var x = menuBtnRect.right + gap
+        for (id in pinnedTopBarIds) {
+            if (x + slotW > width - 8f * density) break
+            val rect = RectF(x, menuBtnRect.top, x + slotW, menuBtnRect.bottom)
+            pinnedSlotRects.add(rect)
+            bgPaint.color = specialColor
+            canvas.drawRoundRect(rect, btnR, btnR, bgPaint)
+            KeyboardIcons.drawMenuTileIcon(canvas, id, rect.centerX(), rect.centerY(), density * 0.85f, colorText)
+            x += slotW + gap
+        }
     }
 
     private fun drawMenuGridIcon(canvas: Canvas, cx: Float, cy: Float, color: Int) {
@@ -1659,9 +1676,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeyboardIcons.drawMenuTileIcon(canvas, tile.id, iconX, cy, density * 0.85f, contentColor)
             labelPaint.color = contentColor
             canvas.drawText(tile.label, tile.rect.left + 44f * density, cy + labelBase, labelPaint)
-            if (tile.id in subPanelIds) {
-                chevronPaint.color = contentColor
-                canvas.drawText("›", tile.rect.right - 16f * density, cy + chevBase, chevronPaint)
+            val isPinned = isMenuEditMode && pinnedTopBarIds.contains(tile.id)
+            if (isPinned) {
+                strokePaint.color = activeColor
+                strokePaint.strokeWidth = 2f * density
+                canvas.drawRoundRect(tile.rect, pillR, pillR, strokePaint)
+            }
+            if (tile.id in subPanelIds || isPinned) {
+                chevronPaint.color = if (isPinned) activeColor else contentColor
+                canvas.drawText(if (isPinned) "✓" else "›", tile.rect.right - 16f * density, cy + chevBase, chevronPaint)
             }
         }
 
@@ -1809,7 +1832,18 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 val y = event.getY(index)
 
                 if (action == MotionEvent.ACTION_DOWN && y <= topBarHeightPx + 4f * density) {
-                    return if (tlBarActive) handleTranslateBarTap(x, y) else handleTopBarTap(x, y)
+                    if (tlBarActive) return handleTranslateBarTap(x, y)
+                    if (!menuBtnRect.contains(x, y)) {
+                        for (i in pinnedSlotRects.indices) {
+                            if (i < pinnedTopBarIds.size && pinnedSlotRects[i].contains(x, y)) {
+                                executeMenuAction(pinnedTopBarIds[i])
+                                invalidate()
+                                return true
+                            }
+                        }
+                        return true
+                    }
+                    return handleTopBarTap(x, y)
                 }
 
                 if (action == MotionEvent.ACTION_DOWN && tlBarActive && tlSelectingLang) {
@@ -1872,6 +1906,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (mode == KeyboardMode.MENU && menuPageCount > 1) {
+                    val dx = event.getX(0) - menuDragStartX
+                    if (abs(dx) > 24f * density) {
+                        menuIsSwiping = true
+                        pressedMenuIndex = -1
+                    }
+                    return true
+                }
                 if (mode == KeyboardMode.EMOJI) {
                     if (emojiTouchInArea) {
                         velocityTracker?.addMovement(event)
@@ -2159,6 +2201,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun handleMenuDown(x: Float, y: Float): Boolean {
+        menuDragStartX = x
+        menuIsSwiping = false
         pressedMenuIndex = -1
         for (i in menuTiles.indices) {
             if (menuTiles[i].rect.contains(x, y)) {
@@ -2188,6 +2232,21 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun handleMenuUp(x: Float, y: Float): Boolean {
+        if (menuIsSwiping && menuPageCount > 1) {
+            val dx = x - menuDragStartX
+            menuIsSwiping = false
+            pressedMenuIndex = -1
+            if (abs(dx) > 48f * density) {
+                menuPage = if (dx < 0f) {
+                    (menuPage + 1).coerceAtMost(menuPageCount - 1)
+                } else {
+                    (menuPage - 1).coerceAtLeast(0)
+                }
+                computeMenuBounds(width.toFloat(), height.toFloat())
+                invalidate()
+            }
+            return true
+        }
         if (menuBackRect.contains(x, y)) {
             pressedMenuIndex = -1
             toggleMenuEditMode(false)
@@ -2217,8 +2276,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val idx = pressedMenuIndex
         pressedMenuIndex = -1
         if (idx in menuTiles.indices && menuTiles[idx].rect.contains(x, y)) {
+            val id = menuTiles[idx].id
             if (isMenuEditMode) {
-                val id = menuTiles[idx].id
                 if (pinnedTopBarIds.contains(id)) {
                     pinnedTopBarIds.remove(id)
                 } else {
@@ -2227,7 +2286,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 invalidate()
                 return true
             }
-            when (menuTiles[idx].id) {
+            executeMenuAction(id)
+            invalidate()
+            return true
+        }
+        invalidate()
+        return true
+    }
+
+    private fun executeMenuAction(id: String) {
+        when (id) {
                 "themes", "settings" -> {
                     mode = KeyboardMode.ALPHA
                     listener?.onOpenSettings()
@@ -2291,9 +2359,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     listener?.onOpenSettings()
                 }
             }
-        }
-        invalidate()
-        return true
     }
 
     private fun handleLangMenuDown(x: Float, y: Float): Boolean {
@@ -2504,6 +2569,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (mode == KeyboardMode.MENU && menuPageCount > 1) {
+                    val dx = event.getX(0) - menuDragStartX
+                    if (abs(dx) > 24f * density) {
+                        menuIsSwiping = true
+                        pressedMenuIndex = -1
+                    }
+                    return true
+                }
                 if (resizePressedBtn == 1 && !resetBtnRect.contains(event.x, event.y)) {
                     resizePressedBtn = 0; invalidate()
                 } else if (resizePressedBtn == 2 && !doneBtnRect.contains(event.x, event.y)) {
