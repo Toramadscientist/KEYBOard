@@ -1,43 +1,35 @@
 <p align="center">
-  <img src="icon-android-keyboard.svg" alt="KEYBOard Logo" width="128" height="128" />
+  <img src="icon-android-keyboard.svg" alt="KEYBOard Logo" width="112" height="112" />
 </p>
 
-# KEYBOard
+<h1 align="center">KEYBOard</h1>
 
-A lightweight, zero-bloat, open-source Android **Input Method Editor (IME)** designed for tablets and phones with automatic physical keyboard detection, multilingual layouts, and rich built-in productivity tools.
+<p align="center">
+  Lightweight, zero-bloat, open-source Android IME for phones and tablets with automatic physical keyboard detection, offline translation, and built-in productivity tools.
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> •
+  <a href="#project-structure">Project Structure</a> •
+  <a href="#build--setup">Build & Setup</a> •
+  <a href="#license">License</a>
+</p>
 
 ---
 
 ## Features
 
-- **Zero Bloat & Privacy-First**
-  - Pure Android framework APIs — no external libraries, no telemetry, no cloud AI.
-  - Zero sensitive permissions (`INTERNET`, `READ_CONTACTS`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE` are not requested).
-  - System Light / Dark Mode support with optional custom wallpaper (Crop-to-Fill or Fit Center + adjustable dim overlay & dynamic palette extraction).
-
-- **Physical Keyboard Auto-Hide**
-  - Real-time detection of USB OTG and Bluetooth keyboards via `InputManager.InputDeviceListener` and `Configuration.keyboard`.
-  - Automatically hides the virtual keyboard when a physical keyboard is connected (can be overridden in Settings).
-
-- **Multilingual Layouts & Spacebar Language Menu**
-  - Supports **English (EN)**, **Indonesian (ID)**, **Japanese Romaji → Hiragana (JA)**, **Arabic (AR)**, and **Russian (RU)**.
-  - **Long-press the Spacebar** to open the quick Language Switcher menu (including System IME picker).
-
-- **Offline Open-Source Quick Translator (TL)**
-  - Live Translate bar above the keyboard supporting **Auto → EN, ID, JA, AR, ES, FR, DE, KO, ZH, JV, SU** 100% offline.
-  - Automatically reads text already typed in the active comment/input box so you can translate and replace it in one tap.
-
-- **Categorized Unicode Emoji Picker**
-  - 1,500+ Unicode emojis filtered dynamically via `Paint.hasGlyph()` (no missing-glyph boxes).
-  - Bottom SVG-style category tabs (Recent, Smileys, People, Nature, Food, Travel, Activities, Objects, Symbols, Flags) with smooth fling scrolling.
-
-- **Smart Input & Productivity Tools**
-  - **Number-Only (Numpad):** Automatically switches to Numpad on numeric/phone fields, or open manually from the Menu Grid.
-  - **Long-Press Popups:** Hold keys for digits (`1–0`), superscripts/fractions (`¹ ½ ①`), unique Unicode symbols (`★ ✦ ♥ ♪`), and Latin diacritics (`á é ñ ç`).
-  - **Speech-to-Text (STT):** Zero-permission voice typing via Android's built-in `RecognizerIntent`.
-  - **Text Editing D-Pad:** Circular cursor D-pad with `Select All`, `Copy`, `Paste`, `Delete`, plus optional Spacebar cursor glide (gesture-safe).
-  - **Smooth Interactive Resize:** Drag top/bottom/center handles without WindowManager stutter, or test Resize directly inside Settings.
-  - **Custom Sound & Vibration:** Choose from 4 click sound styles (`System Click`, `Soft Pop`, `Typewriter`, `Mechanical`), adjustable volume, and 3 vibration strengths.
+- **Privacy-First & Zero Bloat** — Pure Android framework APIs with no external libraries, telemetry, or cloud AI. Requests zero sensitive permissions (`INTERNET`, `READ_CONTACTS`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE`).
+- **Physical Keyboard Auto-Hide** — Detects USB OTG and Bluetooth keyboards in real time via `InputManager` and automatically hides the virtual keyboard (configurable in Settings).
+- **Multilingual Layouts** — Supports **EN**, **ID**, **JA (Romaji → Hiragana)**, **AR**, and **RU**. Long-press the **Spacebar** for quick switching or the system IME picker.
+- **Offline Quick Translator** — Live toolbar supporting **Auto → EN, ID, JA, AR, ES, FR, DE, KO, ZH, JV, SU** 100% offline. Reads and replaces text directly inside the active input field.
+- **Unicode Emoji Picker** — 1,500+ emojis filtered dynamically via `Paint.hasGlyph()` to prevent missing boxes, organized into 10 SVG-style category tabs.
+- **Smart Input & Customization**
+  - **Auto Numpad** — Triggers on numeric/phone fields or manually from the Menu Grid.
+  - **Long-Press Popups** — Quick access to digits, fractions, superscripts, symbols, and Latin diacritics.
+  - **Text Editing D-Pad** — Built-in `Select All`, `Copy`, `Paste`, `Delete`, plus optional Spacebar cursor glide.
+  - **Interactive Resize** — Smooth drag handles directly on the keyboard or inside Settings.
+  - **Themes & Audio** — Light/Dark mode, optional custom wallpaper with dynamic palette extraction, 4 click sound profiles, and 3 vibration levels.
 
 ---
 
@@ -47,41 +39,42 @@ A lightweight, zero-bloat, open-source Android **Input Method Editor (IME)** des
 app/src/main/
 ├── AndroidManifest.xml
 ├── res/
-│   ├── xml/method.xml                  # IME metadata
-│   ├── layout/keyboard_view.xml        # Keyboard wrapper layout
-│   ├── layout/activity_settings.xml    # Categorized settings + live preview
-│   └── values(-night)/                 # Light & Dark palettes, strings, styles
+│   ├── xml/method.xml                 # IME metadata
+│   ├── layout/                        # Keyboard & settings layouts
+│   └── values(-night)/                # Light/dark themes, strings & styles
 └── java/com/keyboard/app/
-    ├── MinimalKeyboardService.kt       # Core InputMethodService
-    ├── HardwareKeyboardMonitor.kt      # Real-time USB/BT keyboard monitor
-    ├── KeyboardLayoutView.kt           # Native Canvas rendering & touch handler
-    ├── KeyboardIcons.kt                # Pure Canvas SVG-style vector icons
-    ├── EmojiData.kt                    # Categorized Unicode emoji dataset
-    ├── KeyPopupData.kt                 # Diacritics, digits & unique symbols
-    ├── LanguageLayouts.kt              # EN/ID/JA(Romaji)/AR/RU layouts
-    ├── TranslateData.kt                # Offline open-source multilingual TL
-    ├── SoundFeedback.kt                # Custom click sound & vibration engine
-    ├── VoiceInputActivity.kt           # Zero-permission system STT bridge
-    └── SettingsActivity.kt             # Multi-page categorized settings + preview
+    ├── MinimalKeyboardService.kt      # Core InputMethodService
+    ├── HardwareKeyboardMonitor.kt     # USB/BT keyboard detection
+    ├── KeyboardLayoutView.kt          # Canvas rendering & touch handler
+    ├── KeyboardIcons.kt               # Vector-style Canvas icons
+    ├── EmojiData.kt                   # Categorized emoji dataset
+    ├── KeyPopupData.kt                # Diacritics, digits & symbols
+    ├── LanguageLayouts.kt             # Multilingual keymaps
+    ├── TranslateData.kt               # Offline translator engine
+    ├── SoundFeedback.kt               # Audio & haptic feedback
+    └── SettingsActivity.kt            # Settings UI & live preview
 ```
 
 ---
 
-## Build & Release
+## Build & Setup
 
 ### GitHub Actions CI
-Every push to `main` (or `v*` tag) automatically builds both `app-debug.apk` and `app-release-unsigned.apk` via `.github/workflows/build.yml`, uploads them as Actions artifacts, and publishes them to **GitHub Releases**.
+Pushing to `main` (or a `v*` tag) triggers `.github/workflows/build.yml` to build `app-debug.apk` and `app-release-unsigned.apk`, upload artifacts, and publish them to **GitHub Releases**.
 
 ### Local Build
 ```bash
 ./gradlew assembleDebug
 ```
 
----
-
-## Manual Setup via ADB
-
+### Enable via ADB
 ```bash
 adb shell ime enable com.keyboard.app/.MinimalKeyboardService
 adb shell ime set com.keyboard.app/.MinimalKeyboardService
 ```
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
