@@ -1,4 +1,4 @@
-name: Build Minimal Tablet Keyboard APK
+name: KEYBOard APK
 
 on:
   push:
