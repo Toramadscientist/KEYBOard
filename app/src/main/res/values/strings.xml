@@ -4,6 +4,11 @@
     <string name="ime_name">KEYBOard</string>
     <string name="subtype_en_us">English (US)</string>
     <string name="settings_title">KEYBOard Settings</string>
+    <string name="pref_setup_enable">Enable KEYBOard</string>
+    <string name="pref_setup_default">Set Default Keyboard</string>
+    <string name="ime_status_active">Status: Active default keyboard</string>
+    <string name="ime_status_enabled">Status: Enabled (tap Set Default Keyboard to activate)</string>
+    <string name="ime_status_disabled">Status: Not enabled yet (tap Enable KEYBOard first)</string>
     <string name="pref_auto_hide_title">Auto-hide on physical keyboard</string>
     <string name="pref_auto_hide_summary">Hide the virtual keyboard whenever a USB or Bluetooth keyboard is connected.</string>
     <string name="pref_height_title">Keyboard height</string>

@@ -92,6 +92,19 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
+    override fun onContextAction(actionId: Int) {
+        val ic = currentInputConnection ?: return
+        ic.performContextMenuAction(actionId)
+    }
+
+    override fun onCommitReplace(deleteCount: Int, text: String) {
+        val ic = currentInputConnection ?: return
+        if (deleteCount > 0) {
+            ic.deleteSurroundingText(deleteCount, 0)
+        }
+        ic.commitText(text, 1)
+    }
+
     override fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val percent = (heightScale * 100f).toInt().coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
