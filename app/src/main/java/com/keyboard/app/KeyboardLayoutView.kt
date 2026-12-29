@@ -49,14 +49,19 @@ class KeyboardLayoutView @JvmOverloads constructor(
         fun onKeyEvent(keyCode: Int)
         fun onContextAction(actionId: Int) {}
         fun onCommitReplace(deleteCount: Int, text: String) {}
+        fun getActiveFieldText(): String = ""
+        fun replaceActiveFieldText(newText: String) {}
+        fun onStartVoiceInput(lang: LanguageLayouts.KeyboardLang) {}
+        fun onShowSystemImePicker() {}
         fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {}
         fun onSettingToggled(key: String, value: Boolean) {}
         fun onSettingIntChanged(key: String, value: Int) {}
+        fun onSettingStringChanged(key: String, value: String) {}
         fun onOpenSettings() {}
     }
 
     private enum class KeyboardMode {
-        ALPHA, SYMBOLS_1, SYMBOLS_2, NUMPAD, EMOJI, CLIPBOARD, EDIT, MENU
+        ALPHA, SYMBOLS_1, SYMBOLS_2, NUMPAD, EMOJI, CLIPBOARD, EDIT, MENU, LANG_MENU, ADDONS
     }
 
     private enum class KeyAction {
@@ -130,6 +135,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
     var hapticEnabled: Boolean = false
     var keyPreviewEnabled: Boolean = true
     var spaceGlideEnabled: Boolean = true
+    var keyCornerRadiusDp: Float = 10f
+        set(value) {
+            field = value.coerceIn(2f, 18f)
+            invalidate()
+        }
+    var keyBorderEnabled: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private var currentLang = LanguageLayouts.KeyboardLang.EN
+    private var romajiBuffer = StringBuilder()
+
+    fun setKeyboardLanguage(lang: LanguageLayouts.KeyboardLang) {
+        if (currentLang != lang) {
+            currentLang = lang
+            romajiBuffer.clear()
+            if (width > 0 && height > 0) relayoutAllKeys()
+            invalidate()
+        }
+    }
 
     var wallpaperDim: Int = 35
         set(value) {
@@ -184,23 +211,36 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val popupRect = RectF()
     private val popupItemRects = mutableListOf<RectF>()
 
-    // Spacebar cursor glide state
+    // Spacebar cursor glide & long-press language menu state
     private var spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
     private var spaceGlideStartX = 0f
+    private var spaceGlideStartY = 0f
     private var spaceGlideLastX = 0f
     private var spaceGlideActive = false
+    private var spaceLongPressRunnable: Runnable? = null
+    private var spaceLangMenuTriggered = false
 
-    // Top bar hit areas (or Live Translate Bar when tlBarActive)
+    // Language menu & Add-ons panel hit areas
+    private val langMenuRects = mutableListOf<RectF>()
+    private val langMenuSystemRect = RectF()
+    private val langMenuBackRect = RectF()
+    private val addonRects = mutableListOf<RectF>()
+    private val addonBackRect = RectF()
+    private var addonSnippets: List<String> = emptyList()
+
+    // Top bar hit areas
     private val menuBtnRect = RectF()
     private val clipboardBtnRect = RectF()
     private val emojiBtnRect = RectF()
     private val translateBtnRect = RectF()
     private val editBtnRect = RectF()
+    private val micBtnRect = RectF()
     private val resizeBtnRect = RectF()
 
     // Live Translate Bar (sits in top bar above QWERTY just like screenshot 2)
     private var tlBarActive = false
     private var tlSelectingLang = false
+    private var tlFromField = false
     private var tlTargetLang = TranslateData.Lang.EN
     private var tlInputText = ""
     private var tlOutputText = ""
@@ -276,10 +316,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val keyGapX = 3.5f * density
     private val keyGapY = 6.0f * density
     private val cornerRadiusPx = 10f * density
-    private val sidePaddingPx = 3f * density
+    private val sidePaddingPx = 6f * density
     private val topBarHeightPx = 40f * density
     private val topPaddingPx = topBarHeightPx + 6f * density
-    private val baseBottomPaddingPx = 28f * density
+    private val baseBottomPaddingPx = 30f * density
     private val borderCornerPx = 24f * density
     private val borderStrokePx = 2.5f * density
 
@@ -495,8 +535,38 @@ class KeyboardLayoutView @JvmOverloads constructor(
         emojiScrollY = emojiScrollY.coerceIn(0f, emojiMaxScrollY)
     }
 
+    private val arabicKeyRows: List<List<KeySpec>> by lazy {
+        LanguageLayouts.arabicRows.map { row -> row.map { ch -> KeySpec(ch, ch) } } +
+            listOf(
+                listOf(
+                    KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.35f, isSpecial = true),
+                    KeySpec("EMOJI", action = KeyAction.MODE_EMOJI, weight = 0.95f, isSpecial = true),
+                    KeySpec("،", "،", weight = 0.85f, isSpecial = true),
+                    KeySpec("SPACE", " ", action = KeyAction.SPACE, weight = 4.2f),
+                    KeySpec(".", ".", weight = 0.85f, isSpecial = true),
+                    KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 1.15f, isSpecial = true, repeatable = true),
+                    KeySpec("ENTER", action = KeyAction.ENTER, weight = 1.25f, isSpecial = true)
+                )
+            )
+    }
+
+    private val russianKeyRows: List<List<KeySpec>> by lazy {
+        listOf(
+            LanguageLayouts.russianRows[0].map { ch -> KeySpec(ch, ch) },
+            LanguageLayouts.russianRows[1].map { ch -> KeySpec(ch, ch) },
+            listOf(KeySpec("SHIFT", action = KeyAction.SHIFT, weight = 1.35f, isSpecial = true)) +
+                LanguageLayouts.russianRows[2].map { ch -> KeySpec(ch, ch) } +
+                listOf(KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 1.35f, isSpecial = true, repeatable = true)),
+            alphaRows[3]
+        )
+    }
+
     private fun currentRows(): List<List<KeySpec>> = when (mode) {
-        KeyboardMode.ALPHA -> if (showNumberRow) listOf(numberRowKeys) + alphaRows else alphaRows
+        KeyboardMode.ALPHA -> when (currentLang) {
+            LanguageLayouts.KeyboardLang.AR -> if (showNumberRow) listOf(numberRowKeys) + arabicKeyRows else arabicKeyRows
+            LanguageLayouts.KeyboardLang.RU -> if (showNumberRow) listOf(numberRowKeys) + russianKeyRows else russianKeyRows
+            else -> if (showNumberRow) listOf(numberRowKeys) + alphaRows else alphaRows
+        }
         KeyboardMode.SYMBOLS_1 -> symbols1Rows
         KeyboardMode.SYMBOLS_2 -> symbols2Rows
         KeyboardMode.NUMPAD -> numpadRows
@@ -696,6 +766,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         if (w <= 0f || h <= 0f) return
         computeTopBarBounds(w)
         computeBoundsFor(if (showNumberRow) listOf(numberRowKeys) + alphaRows else alphaRows, w, h, true)
+        computeBoundsFor(if (showNumberRow) listOf(numberRowKeys) + arabicKeyRows else arabicKeyRows, w, h, false)
+        computeBoundsFor(if (showNumberRow) listOf(numberRowKeys) + russianKeyRows else russianKeyRows, w, h, false)
         computeBoundsFor(symbols1Rows, w, h, false)
         computeBoundsFor(symbols2Rows, w, h, false)
         computeBoundsFor(numpadRows, w, h, false)
@@ -703,6 +775,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         computeClipboardBounds(w, h)
         computeEditBounds(w, h)
         computeMenuBounds(w, h)
+        computeLangMenuBounds(w, h)
+        computeAddonBounds(w, h)
         computeTranslateLangGridBounds(w, h)
         computeResizeBounds(w, h)
     }
@@ -719,6 +793,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         emojiBtnRect.set(clipboardBtnRect.right + gap, top, clipboardBtnRect.right + gap + iconSize, top + btnH)
         translateBtnRect.set(emojiBtnRect.right + gap, top, emojiBtnRect.right + gap + iconSize, top + btnH)
         editBtnRect.set(translateBtnRect.right + gap, top, translateBtnRect.right + gap + iconSize, top + btnH)
+        micBtnRect.set(editBtnRect.right + gap, top, editBtnRect.right + gap + iconSize, top + btnH)
         resizeBtnRect.set(totalWidth - pad - iconSize, top, totalWidth - pad, top + btnH)
 
         // Live Translate Bar bounds
@@ -845,17 +920,17 @@ class KeyboardLayoutView @JvmOverloads constructor(
             else -> "One-handed"
         }
         val items = listOf(
-            Triple("themes", "Themes", false),
             Triple("clipboard", "Clipboard", false),
-            Triple("edit", "Text Editing", false),
+            Triple("edit", "Text Edit", false),
             Triple("translate", "Translate", tlBarActive),
+            Triple("voice", "Voice STT", false),
+            Triple("addons", "Add-ons", false),
             Triple("numrow", "Number Row", showNumberRow),
-            Triple("haptic", "Vibration", hapticEnabled),
+            Triple("numpad", "Numpad", false),
+            Triple("lang", "Language", false),
             Triple("onehand", oneHandLabel, oneHandedMode != 0),
             Triple("glide", "Space Glide", spaceGlideEnabled),
-            Triple("resize", "Size", false),
-            Triple("numpad", "Numpad", false),
-            Triple("popup", "Key Popup", keyPreviewEnabled),
+            Triple("resize", "Resize", false),
             Triple("settings", "Settings", false)
         )
 
@@ -874,6 +949,51 @@ class KeyboardLayoutView @JvmOverloads constructor(
             val top = gridTop + r * (cellH + gap)
             val (id, label, active) = items[i]
             menuTiles.add(MenuTile(id, label, active, RectF(left, top, left + cellW, top + cellH)))
+        }
+    }
+
+    private fun computeLangMenuBounds(totalWidth: Float, totalHeight: Float) {
+        langMenuRects.clear()
+        val pad = 12f * density
+        val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
+        val footerH = 36f * density
+        val footerTop = totalHeight - bottomPad - footerH
+        langMenuBackRect.set(pad, footerTop, pad + 80f * density, footerTop + footerH)
+        langMenuSystemRect.set(totalWidth - pad - 130f * density, footerTop, totalWidth - pad, footerTop + footerH)
+
+        val langs = LanguageLayouts.KeyboardLang.values()
+        val listTop = topPaddingPx + 6f * density
+        val listBottom = footerTop - 8f * density
+        val gap = 7f * density
+        val cellH = ((listBottom - listTop - gap * (langs.size - 1)) / langs.size).coerceAtLeast(32f * density)
+        for (i in langs.indices) {
+            val top = listTop + i * (cellH + gap)
+            langMenuRects.add(RectF(pad, top, totalWidth - pad, top + cellH))
+        }
+    }
+
+    private fun computeAddonBounds(totalWidth: Float, totalHeight: Float) {
+        addonRects.clear()
+        addonSnippets = AddonsManager.getSnippets(context)
+        val pad = 10f * density
+        val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
+        val footerH = 36f * density
+        val footerTop = totalHeight - bottomPad - footerH
+        addonBackRect.set(pad, footerTop, pad + 80f * density, footerTop + footerH)
+
+        val gridTop = topPaddingPx + 6f * density
+        val gridBottom = footerTop - 8f * density
+        val cols = 2
+        val rows = 4
+        val gap = 7f * density
+        val cellW = (totalWidth - pad * 2 - gap * (cols - 1)) / cols
+        val cellH = ((gridBottom - gridTop - gap * (rows - 1)) / rows).coerceAtLeast(32f * density)
+        for (r in 0 until rows) {
+            for (c in 0 until cols) {
+                val left = pad + c * (cellW + gap)
+                val top = gridTop + r * (cellH + gap)
+                addonRects.add(RectF(left, top, left + cellW, top + cellH))
+            }
         }
     }
 
@@ -983,6 +1103,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 KeyboardMode.EMOJI -> drawEmojiPanel(canvas, activeSpecialColor, activePressedColor)
                 KeyboardMode.EDIT -> drawEditPanel(canvas, activeKeyColor, activeSpecialColor, activePressedColor)
                 KeyboardMode.MENU -> drawMenuPanel(canvas, activeKeyColor, activeSpecialColor, activeShiftColor)
+                KeyboardMode.LANG_MENU -> drawLangMenuPanel(canvas, activeKeyColor, activeSpecialColor, activeShiftColor)
+                KeyboardMode.ADDONS -> drawAddonsPanel(canvas, activeKeyColor, activeSpecialColor)
                 else -> drawKeyboardKeys(canvas, activeKeyColor, activeSpecialColor, activePressedColor, activeShiftColor)
             }
         }
@@ -1021,7 +1143,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     else -> activeKeyColor
                 }
 
-                canvas.drawRoundRect(key.bounds, cornerRadiusPx, cornerRadiusPx, bgPaint)
+                val radius = keyCornerRadiusDp * density
+                canvas.drawRoundRect(key.bounds, radius, radius, bgPaint)
+                if (keyBorderEnabled && !isShiftKeyActive && !isEnterKey) {
+                    strokePaint.color = colorHint
+                    strokePaint.strokeWidth = 1f * density
+                    strokePaint.alpha = 90
+                    canvas.drawRoundRect(key.bounds, radius, radius, strokePaint)
+                    strokePaint.alpha = 255
+                    strokePaint.strokeWidth = borderStrokePx
+                }
 
                 val hint = key.hint
                 if (hint != null && mode == KeyboardMode.ALPHA) {
@@ -1052,6 +1183,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     else -> {
                         val displayLabel = when {
                             key.action == KeyAction.SPACE && spaceGlideActive -> "◀  Cursor  ▶"
+                            key.action == KeyAction.SPACE -> currentLang.spaceLabel
                             key.action == KeyAction.TEXT && shiftActive && key.label.length == 1 -> key.label.uppercase()
                             else -> key.label
                         }
@@ -1140,6 +1272,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
         bgPaint.color = if (mode == KeyboardMode.EDIT) activeColor else specialColor
         canvas.drawRoundRect(editBtnRect, btnR, btnR, bgPaint)
         KeyboardIcons.drawEditCursor(canvas, editBtnRect.centerX(), editBtnRect.centerY(), density, if (mode == KeyboardMode.EDIT) colorActiveText else colorText)
+
+        bgPaint.color = specialColor
+        canvas.drawRoundRect(micBtnRect, btnR, btnR, bgPaint)
+        KeyboardIcons.drawMic(canvas, micBtnRect.centerX(), micBtnRect.centerY(), density, colorText)
 
         bgPaint.color = specialColor
         canvas.drawRoundRect(resizeBtnRect, btnR, btnR, bgPaint)
@@ -1380,6 +1516,57 @@ class KeyboardLayoutView @JvmOverloads constructor(
         canvas.drawText("ABC", menuBackRect.centerX(), menuBackRect.centerY() + baseline, textPaint)
     }
 
+    private fun drawLangMenuPanel(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
+        val langs = LanguageLayouts.KeyboardLang.values()
+        textPaint.textSize = 14f * scaledDensity
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+
+        for (i in langs.indices) {
+            if (i >= langMenuRects.size) break
+            val lang = langs[i]
+            val r = langMenuRects[i]
+            val selected = lang == currentLang
+            bgPaint.color = if (selected) activeColor else keyColor
+            canvas.drawRoundRect(r, cornerRadiusPx, cornerRadiusPx, bgPaint)
+            textPaint.color = if (selected) colorActiveText else colorText
+            val label = if (selected) "✓  ${lang.displayName}" else lang.displayName
+            canvas.drawText(label, r.centerX(), r.centerY() + baseline, textPaint)
+        }
+
+        bgPaint.color = specialColor
+        textPaint.color = colorText
+        textPaint.textSize = barTextSizePx
+        val bfm = textPaint.fontMetrics
+        val bbase = -(bfm.ascent + bfm.descent) / 2f
+        canvas.drawRoundRect(langMenuBackRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+        canvas.drawText("ABC", langMenuBackRect.centerX(), langMenuBackRect.centerY() + bbase, textPaint)
+
+        canvas.drawRoundRect(langMenuSystemRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+        canvas.drawText("System IME", langMenuSystemRect.centerX(), langMenuSystemRect.centerY() + bbase, textPaint)
+    }
+
+    private fun drawAddonsPanel(canvas: Canvas, keyColor: Int, specialColor: Int) {
+        textPaint.textSize = barTextSizePx
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+
+        for (i in addonRects.indices) {
+            if (i >= addonSnippets.size) break
+            val r = addonRects[i]
+            bgPaint.color = keyColor
+            canvas.drawRoundRect(r, cornerRadiusPx, cornerRadiusPx, bgPaint)
+            textPaint.color = colorText
+            val preview = addonSnippets[i].let { if (it.length > 18) it.take(18) + "…" else it }
+            canvas.drawText(preview, r.centerX(), r.centerY() + baseline, textPaint)
+        }
+
+        bgPaint.color = specialColor
+        textPaint.color = colorText
+        canvas.drawRoundRect(addonBackRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+        canvas.drawText("ABC", addonBackRect.centerX(), addonBackRect.centerY() + baseline, textPaint)
+    }
+
     private fun drawResizeOverlay(canvas: Canvas, btnBgColor: Int) {
         val alphaFactor = resizeAnimProgress.coerceIn(0f, 1f)
         val alphaInt = (alphaFactor * 255).toInt()
@@ -1480,6 +1667,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     return handleMenuDown(x, y)
                 }
 
+                if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.LANG_MENU) {
+                    return handleLangMenuDown(x, y)
+                }
+
+                if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.ADDONS) {
+                    return handleAddonsDown(x, y)
+                }
+
                 val pointerId = event.getPointerId(index)
                 val key = findKeyAt(x, y)
                 if (key != null) {
@@ -1496,8 +1691,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     } else if (key.action == KeyAction.SPACE) {
                         spaceGlidePointerId = pointerId
                         spaceGlideStartX = x
+                        spaceGlideStartY = y
                         spaceGlideLastX = x
                         spaceGlideActive = false
+                        spaceLangMenuTriggered = false
+                        scheduleSpaceLongPress(pointerId)
                     } else if (key.repeatable) {
                         handleKeyPress(key)
                         startKeyRepeat(pointerId, key)
@@ -1549,13 +1747,18 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     }
                 }
 
-                if (spaceGlideEnabled && spaceGlidePointerId != MotionEvent.INVALID_POINTER_ID) {
+                if (spaceGlidePointerId != MotionEvent.INVALID_POINTER_ID && !spaceLangMenuTriggered) {
                     val sIdx = event.findPointerIndex(spaceGlidePointerId)
                     if (sIdx >= 0) {
                         val sx = event.getX(sIdx)
-                        if (!spaceGlideActive && abs(sx - spaceGlideStartX) > 18f * density) {
+                        val sy = event.getY(sIdx)
+                        val totalDx = abs(sx - spaceGlideStartX)
+                        val totalDy = abs(sy - spaceGlideStartY)
+                        if (spaceGlideEnabled && !spaceGlideActive && totalDx > 22f * density && totalDx > totalDy * 1.6f) {
+                            cancelSpaceLongPress()
                             spaceGlideActive = true
                             spaceGlideLastX = sx
+                            parent?.requestDisallowInterceptTouchEvent(true)
                             invalidate()
                         }
                         if (spaceGlideActive) {
@@ -1630,16 +1833,19 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 }
 
                 if (pointerId == spaceGlidePointerId) {
-                    if (!spaceGlideActive) {
-                        if (tlBarActive) {
+                    cancelSpaceLongPress()
+                    if (!spaceGlideActive && !spaceLangMenuTriggered) {
+                        if (tlBarActive && !tlFromField) {
                             tlInputText += " "
                             tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
                         } else {
+                            romajiBuffer.clear()
                             listener?.onText(" ")
                         }
                     }
                     spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
                     spaceGlideActive = false
+                    spaceLangMenuTriggered = false
                     activePointers.remove(pointerId)
                     invalidate()
                     return true
@@ -1657,10 +1863,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
             MotionEvent.ACTION_CANCEL -> {
                 stopKeyRepeat()
                 cancelAllLongPresses()
+                cancelSpaceLongPress()
                 clearPopup()
                 previewKey = null
                 spaceGlidePointerId = MotionEvent.INVALID_POINTER_ID
                 spaceGlideActive = false
+                spaceLangMenuTriggered = false
                 activePointers.clear()
                 longPressTriggeredPointers.clear()
                 shiftPointers.clear()
@@ -1704,9 +1912,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
         if (translateBtnRect.contains(x, y)) {
             stopKeyRepeat(); cancelAllLongPresses(); clearPopup()
-            tlBarActive = true
-            tlSelectingLang = false
-            mode = KeyboardMode.ALPHA
+            openTranslateBarFromField()
             invalidate()
             return true
         }
@@ -1716,6 +1922,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             invalidate()
             return true
         }
+        if (micBtnRect.contains(x, y)) {
+            stopKeyRepeat(); cancelAllLongPresses(); clearPopup()
+            listener?.onStartVoiceInput(currentLang)
+            return true
+        }
         if (resizeBtnRect.contains(x, y)) {
             enterResizeMode()
             return true
@@ -1723,10 +1934,27 @@ class KeyboardLayoutView @JvmOverloads constructor(
         return true
     }
 
+    private fun openTranslateBarFromField() {
+        tlBarActive = true
+        tlSelectingLang = false
+        mode = KeyboardMode.ALPHA
+        val existing = listener?.getActiveFieldText()?.trim().orEmpty()
+        if (existing.isNotEmpty()) {
+            tlFromField = true
+            tlInputText = existing
+            tlOutputText = TranslateData.translate(existing, TranslateData.Lang.AUTO, tlTargetLang)
+        } else {
+            tlFromField = false
+            tlInputText = ""
+            tlOutputText = ""
+        }
+    }
+
     private fun handleTranslateBarTap(x: Float, y: Float): Boolean {
         if (tlCloseRect.contains(x, y)) {
             tlBarActive = false
             tlSelectingLang = false
+            tlFromField = false
             tlInputText = ""
             tlOutputText = ""
             invalidate()
@@ -1738,7 +1966,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
             return true
         }
         if (tlInsertBtnRect.contains(x, y) && tlOutputText.isNotEmpty()) {
-            listener?.onText(tlOutputText)
+            if (tlFromField) {
+                listener?.replaceActiveFieldText(tlOutputText)
+                tlBarActive = false
+            } else {
+                listener?.onText(tlOutputText)
+            }
+            tlFromField = false
             tlInputText = ""
             tlOutputText = ""
             invalidate()
@@ -1793,19 +2027,34 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 }
                 "edit" -> mode = KeyboardMode.EDIT
                 "translate" -> {
-                    tlBarActive = !tlBarActive
-                    tlSelectingLang = false
+                    if (tlBarActive) {
+                        tlBarActive = false
+                        tlFromField = false
+                    } else {
+                        openTranslateBarFromField()
+                    }
                     mode = KeyboardMode.ALPHA
+                }
+                "voice" -> {
+                    mode = KeyboardMode.ALPHA
+                    listener?.onStartVoiceInput(currentLang)
+                }
+                "addons" -> {
+                    computeAddonBounds(width.toFloat(), height.toFloat())
+                    mode = KeyboardMode.ADDONS
                 }
                 "numrow" -> {
                     showNumberRow = !showNumberRow
                     listener?.onSettingToggled(MinimalKeyboardService.KEY_NUMBER_ROW, showNumberRow)
                     computeMenuBounds(width.toFloat(), height.toFloat())
                 }
-                "haptic" -> {
-                    hapticEnabled = !hapticEnabled
-                    listener?.onSettingToggled(MinimalKeyboardService.KEY_HAPTIC, hapticEnabled)
-                    computeMenuBounds(width.toFloat(), height.toFloat())
+                "numpad" -> {
+                    mode = KeyboardMode.NUMPAD
+                    relayoutAllKeys()
+                }
+                "lang" -> {
+                    computeLangMenuBounds(width.toFloat(), height.toFloat())
+                    mode = KeyboardMode.LANG_MENU
                 }
                 "onehand" -> {
                     oneHandedMode = (oneHandedMode + 1) % 3
@@ -1821,18 +2070,53 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     mode = KeyboardMode.ALPHA
                     enterResizeMode()
                 }
-                "numpad" -> {
-                    mode = KeyboardMode.NUMPAD
-                    relayoutAllKeys()
-                }
-                "popup" -> {
-                    keyPreviewEnabled = !keyPreviewEnabled
-                    listener?.onSettingToggled(MinimalKeyboardService.KEY_KEY_PREVIEW, keyPreviewEnabled)
-                    computeMenuBounds(width.toFloat(), height.toFloat())
+                "settings" -> {
+                    mode = KeyboardMode.ALPHA
+                    listener?.onOpenSettings()
                 }
             }
         }
         invalidate()
+        return true
+    }
+
+    private fun handleLangMenuDown(x: Float, y: Float): Boolean {
+        if (langMenuBackRect.contains(x, y)) {
+            mode = KeyboardMode.ALPHA
+            invalidate()
+            return true
+        }
+        if (langMenuSystemRect.contains(x, y)) {
+            mode = KeyboardMode.ALPHA
+            invalidate()
+            listener?.onShowSystemImePicker()
+            return true
+        }
+        val langs = LanguageLayouts.KeyboardLang.values()
+        for (i in langMenuRects.indices) {
+            if (i < langs.size && langMenuRects[i].contains(x, y)) {
+                setKeyboardLanguage(langs[i])
+                listener?.onSettingStringChanged(MinimalKeyboardService.KEY_KEYBOARD_LANG, langs[i].code)
+                mode = KeyboardMode.ALPHA
+                invalidate()
+                return true
+            }
+        }
+        return true
+    }
+
+    private fun handleAddonsDown(x: Float, y: Float): Boolean {
+        if (addonBackRect.contains(x, y)) {
+            mode = KeyboardMode.ALPHA
+            invalidate()
+            return true
+        }
+        for (i in addonRects.indices) {
+            if (i < addonSnippets.size && addonRects[i].contains(x, y)) {
+                listener?.onText(addonSnippets[i])
+                return true
+            }
+        }
         return true
     }
 
@@ -2174,10 +2458,24 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 } else {
                     raw
                 }
-                if (tlBarActive) {
+                if (tlBarActive && !tlFromField) {
                     tlInputText += out
                     tlOutputText = TranslateData.translate(tlInputText, TranslateData.Lang.AUTO, tlTargetLang)
+                } else if (currentLang == LanguageLayouts.KeyboardLang.JA && mode == KeyboardMode.ALPHA && out.length == 1 && out[0] in 'a'..'z') {
+                    listener?.onText(out)
+                    romajiBuffer.append(out)
+                    val match = LanguageLayouts.matchRomajiSuffix(romajiBuffer.toString())
+                    if (match != null) {
+                        listener?.onCommitReplace(match.first, match.second)
+                        romajiBuffer.clear()
+                        if (match.second.length >= 2 && match.second.last() in 'a'..'z') {
+                            romajiBuffer.append(match.second.last())
+                        }
+                    } else if (romajiBuffer.length > 4) {
+                        romajiBuffer.deleteCharAt(0)
+                    }
                 } else {
+                    romajiBuffer.clear()
                     listener?.onText(out)
                 }
                 if (shiftState == ShiftState.SHIFTED && shiftPointers.isEmpty() && mode == KeyboardMode.ALPHA) {
@@ -2235,6 +2533,25 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun cancelPendingLongPress(pointerId: Int) {
         longPressRunnables.get(pointerId)?.let { handler.removeCallbacks(it) }
         longPressRunnables.remove(pointerId)
+    }
+
+    private fun scheduleSpaceLongPress(pointerId: Int) {
+        cancelSpaceLongPress()
+        val runnable = Runnable {
+            if (spaceGlidePointerId == pointerId && !spaceGlideActive) {
+                spaceLangMenuTriggered = true
+                computeLangMenuBounds(width.toFloat(), height.toFloat())
+                mode = KeyboardMode.LANG_MENU
+                invalidate()
+            }
+        }
+        spaceLongPressRunnable = runnable
+        handler.postDelayed(runnable, 380L)
+    }
+
+    private fun cancelSpaceLongPress() {
+        spaceLongPressRunnable?.let { handler.removeCallbacks(it) }
+        spaceLongPressRunnable = null
     }
 
     private fun cancelAllLongPresses() {

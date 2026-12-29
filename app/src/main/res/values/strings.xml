@@ -28,6 +28,15 @@
     <string name="pref_wallpaper_dim_title">Wallpaper dim / overlay</string>
     <string name="pref_wallpaper_crop_title">Wallpaper crop-to-fill</string>
     <string name="pref_wallpaper_crop_summary">Scale image to fill keyboard cleanly (off = fit center).</string>
+    <string name="pref_resize_preview_btn">Test Resize in Preview</string>
+    <string name="pref_addon_corner_title">Key corner radius</string>
+    <string name="pref_addon_border_title">Key border outline</string>
+    <string name="pref_addon_border_summary">Draw a crisp subtle border around each keycap.</string>
+    <string name="pref_addon_snippet_hint">Add custom snippet or kaomoji…</string>
+    <string name="pref_addon_snippet_add">Add Add-on</string>
+    <string name="pref_addon_snippet_reset">Reset</string>
+    <string name="onboarding_title">Initial Setup Required</string>
+    <string name="onboarding_summary">Complete these 2 quick steps to start using KEYBOard across your apps:</string>
     <string name="status_connected">Physical keyboard: Connected</string>
     <string name="status_disconnected">Physical keyboard: Not detected</string>
 </resources>

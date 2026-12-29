@@ -156,6 +156,17 @@ object KeyboardIcons {
         canvas.drawLine(cx - 6.5f * d, cy + 1.5f * d, cx - 2.5f * d, cy + 5.2f * d, strokePaint)
     }
 
+    fun drawMic(canvas: Canvas, cx: Float, cy: Float, d: Float, color: Int) {
+        strokePaint.color = color
+        strokePaint.strokeWidth = 1.6f * d
+        rect.set(cx - 2.6f * d, cy - 6.5f * d, cx + 2.6f * d, cy + 1.2f * d)
+        canvas.drawRoundRect(rect, 2.6f * d, 2.6f * d, strokePaint)
+        rect.set(cx - 5.2f * d, cy - 2.5f * d, cx + 5.2f * d, cy + 4.2f * d)
+        canvas.drawArc(rect, 0f, 180f, false, strokePaint)
+        canvas.drawLine(cx, cy + 4.2f * d, cx, cy + 7.0f * d, strokePaint)
+        canvas.drawLine(cx - 3.0f * d, cy + 7.0f * d, cx + 3.0f * d, cy + 7.0f * d, strokePaint)
+    }
+
     fun drawEmojiCategoryIcon(canvas: Canvas, cat: EmojiData.Category, cx: Float, cy: Float, d: Float, color: Int) {
         strokePaint.color = color
         strokePaint.strokeWidth = 1.5f * d

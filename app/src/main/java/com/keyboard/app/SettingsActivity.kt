@@ -6,11 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import java.io.File
 
 /**
@@ -24,6 +28,7 @@ class SettingsActivity : Activity() {
     private lateinit var imeStatusView: TextView
     private lateinit var setDefaultImeBtn: Button
     private lateinit var previewView: KeyboardLayoutView
+    private lateinit var onboardingCard: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,11 +36,19 @@ class SettingsActivity : Activity() {
 
         val prefs = getSharedPreferences(MinimalKeyboardService.PREFS_NAME, Context.MODE_PRIVATE)
         previewView = findViewById(R.id.preview_keyboard_view)
+        onboardingCard = findViewById(R.id.card_setup_onboarding)
         val autoHideSwitch = findViewById<Switch>(R.id.switch_auto_hide)
         val heightSeekBar = findViewById<SeekBar>(R.id.seekbar_height)
         val heightValueView = findViewById<TextView>(R.id.tv_height_value)
         val fontSeekBar = findViewById<SeekBar>(R.id.seekbar_font_size)
         val fontValueView = findViewById<TextView>(R.id.tv_font_value)
+        val openResizePreviewBtn = findViewById<Button>(R.id.btn_open_resize_preview)
+        val cornerSeekBar = findViewById<SeekBar>(R.id.seekbar_corner_radius)
+        val cornerValueView = findViewById<TextView>(R.id.tv_corner_value)
+        val keyBorderSwitch = findViewById<Switch>(R.id.switch_key_border)
+        val snippetInput = findViewById<EditText>(R.id.et_addon_snippet)
+        val addSnippetBtn = findViewById<Button>(R.id.btn_add_snippet)
+        val resetSnippetsBtn = findViewById<Button>(R.id.btn_reset_snippets)
         val numberRowSwitch = findViewById<Switch>(R.id.switch_number_row)
         val spaceGlideSwitch = findViewById<Switch>(R.id.switch_space_glide)
         val keyPreviewSwitch = findViewById<Switch>(R.id.switch_key_preview)
@@ -154,6 +167,48 @@ class SettingsActivity : Activity() {
             previewView.hapticEnabled = isChecked
         }
 
+        openResizePreviewBtn.setOnClickListener {
+            previewView.enterResizeMode()
+        }
+
+        // Add-ons: Corner Radius & Key Border & Custom Snippets
+        val savedCorner = AddonsManager.getCornerRadiusDp(this)
+        cornerSeekBar.max = 16 // 2..18 dp
+        cornerSeekBar.progress = savedCorner - 2
+        cornerValueView.text = "${savedCorner}dp"
+        cornerSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val dp = 2 + progress
+                cornerValueView.text = "${dp}dp"
+                if (fromUser) {
+                    AddonsManager.setCornerRadiusDp(this@SettingsActivity, dp)
+                    previewView.keyCornerRadiusDp = dp.toFloat()
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        keyBorderSwitch.isChecked = AddonsManager.isKeyBorderEnabled(this)
+        keyBorderSwitch.setOnCheckedChangeListener { _, isChecked ->
+            AddonsManager.setKeyBorderEnabled(this, isChecked)
+            previewView.keyBorderEnabled = isChecked
+        }
+
+        addSnippetBtn.setOnClickListener {
+            val text = snippetInput.text?.toString().orEmpty().trim()
+            if (text.isNotEmpty()) {
+                AddonsManager.addSnippet(this, text)
+                snippetInput.setText("")
+                Toast.makeText(this, "Add-on snippet added", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        resetSnippetsBtn.setOnClickListener {
+            AddonsManager.resetSnippets(this)
+            Toast.makeText(this, "Add-ons reset to default", Toast.LENGTH_SHORT).show()
+        }
+
         // Zero-permission gallery picker via Storage Access Framework
         pickWallpaperBtn.setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -194,6 +249,8 @@ class SettingsActivity : Activity() {
         previewView.keyPreviewEnabled = prefs.getBoolean(MinimalKeyboardService.KEY_KEY_PREVIEW, true)
         previewView.spaceGlideEnabled = prefs.getBoolean(MinimalKeyboardService.KEY_SPACE_GLIDE, true)
         previewView.hapticEnabled = prefs.getBoolean(MinimalKeyboardService.KEY_HAPTIC, false)
+        previewView.keyCornerRadiusDp = AddonsManager.getCornerRadiusDp(this).toFloat()
+        previewView.keyBorderEnabled = AddonsManager.isKeyBorderEnabled(this)
         previewView.reloadWallpaper()
     }
 
@@ -227,6 +284,7 @@ class SettingsActivity : Activity() {
             }
         )
         setDefaultImeBtn.isEnabled = isEnabled
+        onboardingCard.visibility = if (isDefault) View.GONE else View.VISIBLE
     }
 
     @Deprecated("Deprecated in Java")

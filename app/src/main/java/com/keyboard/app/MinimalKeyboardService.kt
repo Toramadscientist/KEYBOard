@@ -47,6 +47,13 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.exitResizeMode()
         applySavedPreferences(view)
         view.setInputTypeClass(info?.inputType ?: 0)
+        // Commit any Speech-to-Text result returned by VoiceInputActivity
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pendingVoice = prefs.getString(KEY_PENDING_VOICE_TEXT, null)
+        if (!pendingVoice.isNullOrEmpty()) {
+            prefs.edit().remove(KEY_PENDING_VOICE_TEXT).apply()
+            currentInputConnection?.commitText("$pendingVoice ", 1)
+        }
     }
 
     private fun applySavedPreferences(view: KeyboardLayoutView) {
@@ -61,6 +68,13 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.wallpaperDim = prefs.getInt(KEY_WALLPAPER_DIM, 35)
         view.wallpaperCrop = prefs.getBoolean(KEY_WALLPAPER_CROP, true)
         view.oneHandedMode = prefs.getInt(KEY_ONE_HANDED, 0)
+        view.keyCornerRadiusDp = AddonsManager.getCornerRadiusDp(this).toFloat()
+        view.keyBorderEnabled = AddonsManager.isKeyBorderEnabled(this)
+        val langCode = prefs.getString(KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
+        view.setKeyboardLanguage(
+            LanguageLayouts.KeyboardLang.values().firstOrNull { it.code == langCode }
+                ?: LanguageLayouts.KeyboardLang.EN
+        )
         view.reloadWallpaper()
     }
 
@@ -130,6 +144,45 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
             .apply()
     }
 
+    override fun getActiveFieldText(): String {
+        val ic = currentInputConnection ?: return ""
+        val selected = ic.getSelectedText(0)?.toString()
+        if (!selected.isNullOrBlank()) return selected
+        return ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+    }
+
+    override fun replaceActiveFieldText(newText: String) {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText(newText, 1)
+        } else {
+            val before = ic.getTextBeforeCursor(500, 0)
+            if (!before.isNullOrEmpty()) {
+                ic.deleteSurroundingText(before.length, 0)
+            }
+            ic.commitText(newText, 1)
+        }
+    }
+
+    override fun onStartVoiceInput(lang: LanguageLayouts.KeyboardLang) {
+        val intent = android.content.Intent(this, VoiceInputActivity::class.java).apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(VoiceInputActivity.EXTRA_LANG_CODE, VoiceInputActivity.localeFor(lang))
+        }
+        startActivity(intent)
+    }
+
+    override fun onShowSystemImePicker() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.showInputMethodPicker()
+    }
+
+    override fun onSettingStringChanged(key: String, value: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(key, value).apply()
+    }
+
     override fun onSettingToggled(key: String, value: Boolean) {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(key, value).apply()
@@ -182,6 +235,9 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val KEY_WALLPAPER_DIM = "wallpaper_dim_percent"
         const val KEY_WALLPAPER_CROP = "wallpaper_crop_mode"
         const val KEY_ONE_HANDED = "one_handed_mode"
+        const val KEY_KEYBOARD_LANG = "keyboard_language_code"
+        const val KEY_PENDING_VOICE_TEXT = "pending_voice_text"
+        const val KEY_OPEN_RESIZE_ON_NEXT = "open_resize_on_next_show"
         const val DEFAULT_HEIGHT_PERCENT = 100
         const val MIN_HEIGHT_PERCENT = 65
         const val MAX_HEIGHT_PERCENT = 160
