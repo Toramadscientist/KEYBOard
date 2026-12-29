@@ -86,8 +86,13 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
         }
 
+    private enum class ShiftState {
+        OFF, SHIFTED, CAPS_LOCK
+    }
+
     private var mode = KeyboardMode.ALPHA
-    private var isShifted = false
+    private var shiftState = ShiftState.OFF
+    private var lastShiftTapTimeMs = 0L
     private var isToolbarExpanded = false
 
     // Multitouch: track each active pointer independently
@@ -132,10 +137,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
-    private val keyGapX = 6f * density
-    private val keyGapY = 10f * density
+    private val keyGapX = 4.5f * density
+    private val keyGapY = 8f * density
     private val cornerRadiusPx = 10f * density
-    private val sidePaddingPx = 8f * density
+    private val sidePaddingPx = 5f * density
     private val topBarHeightPx = 38f * density
     private val topPaddingPx = topBarHeightPx + 6f * density
     private val baseBottomPaddingPx = 10f * density
@@ -313,11 +318,22 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val hue = hsv[0]
         val sat = hsv[1].coerceIn(0.15f, 0.55f)
 
-        dynKeyColor = Color.HSVToColor(0xCC, floatArrayOf(hue, (sat * 0.65f).coerceAtMost(0.4f), 0.24f))
-        dynSpecialColor = Color.HSVToColor(0xD8, floatArrayOf(hue, sat, 0.34f))
-        dynPressedColor = Color.HSVToColor(0xEE, floatArrayOf(hue, sat, 0.48f))
-        dynActiveColor = Color.HSVToColor(0xF0, floatArrayOf(hue, (sat * 1.15f).coerceAtMost(0.7f), 0.56f))
-        dynAccentColor = Color.HSVToColor(floatArrayOf(hue, (sat * 1.1f).coerceAtMost(0.65f), 0.78f))
+        val isDarkMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+        if (isDarkMode) {
+            dynKeyColor = Color.HSVToColor(0xCC, floatArrayOf(hue, (sat * 0.65f).coerceAtMost(0.4f), 0.22f))
+            dynSpecialColor = Color.HSVToColor(0xD8, floatArrayOf(hue, sat, 0.32f))
+            dynPressedColor = Color.HSVToColor(0xEE, floatArrayOf(hue, sat, 0.46f))
+            dynActiveColor = Color.HSVToColor(0xF0, floatArrayOf(hue, (sat * 1.15f).coerceAtMost(0.7f), 0.58f))
+            dynAccentColor = Color.HSVToColor(floatArrayOf(hue, (sat * 1.1f).coerceAtMost(0.65f), 0.78f))
+        } else {
+            dynKeyColor = Color.HSVToColor(0xD8, floatArrayOf(hue, (sat * 0.25f).coerceAtMost(0.18f), 0.97f))
+            dynSpecialColor = Color.HSVToColor(0xE0, floatArrayOf(hue, (sat * 0.45f).coerceAtMost(0.32f), 0.87f))
+            dynPressedColor = Color.HSVToColor(0xF0, floatArrayOf(hue, (sat * 0.6f).coerceAtMost(0.42f), 0.76f))
+            dynActiveColor = Color.HSVToColor(0xF0, floatArrayOf(hue, (sat * 1.1f).coerceAtMost(0.7f), 0.62f))
+            dynAccentColor = Color.HSVToColor(floatArrayOf(hue, (sat * 1.1f).coerceAtMost(0.7f), 0.52f))
+        }
         hasDynamicPalette = true
     }
 
@@ -372,7 +388,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun computeBoundsFor(rows: List<List<KeySpec>>, totalWidth: Float, totalHeight: Float) {
-        val maxKeyboardWidthPx = 960f * density
+        val maxKeyboardWidthPx = 1080f * density
         val usableWidth = minOf(totalWidth - sidePaddingPx * 2, maxKeyboardWidthPx)
         val startOffsetX = (totalWidth - usableWidth) / 2f
 
@@ -383,7 +399,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         for (r in rows.indices) {
             val row = rows[r]
-            val rowInset = if (r == 1 && rows === alphaRows) usableWidth * 0.05f else 0f
+            val rowInset = if (r == 1 && rows === alphaRows) usableWidth * 0.035f else 0f
             val rowWidth = usableWidth - rowInset * 2
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
             val rowGaps = keyGapX * (row.size - 1)
@@ -429,16 +445,18 @@ class KeyboardLayoutView @JvmOverloads constructor(
         return false
     }
 
-    private fun isEffectiveShiftActive(): Boolean = isShifted || shiftPointers.isNotEmpty()
+    private fun isEffectiveShiftActive(): Boolean = shiftState != ShiftState.OFF || shiftPointers.isNotEmpty()
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(colorBg)
 
+        val isDarkMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
         val bmp = wallpaperBitmap
         val hasWallpaper = bmp != null && !bmp.isRecycled
         if (hasWallpaper && bmp != null) {
             canvas.drawBitmap(bmp, null, wallpaperDstRect, bitmapPaint)
-            bgPaint.color = 0x50000000
+            bgPaint.color = if (isDarkMode) 0x55000000 else 0x55FFFFFF
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
         }
 
@@ -478,10 +496,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     )
                 }
 
-                val displayLabel = if (key.action == KeyAction.TEXT && shiftActive && key.label.length == 1) {
-                    key.label.uppercase()
-                } else {
-                    key.label
+                val displayLabel = when {
+                    key.action == KeyAction.SHIFT && shiftState == ShiftState.CAPS_LOCK -> "⇪"
+                    key.action == KeyAction.TEXT && shiftActive && key.label.length == 1 -> key.label.uppercase()
+                    else -> key.label
                 }
 
                 textPaint.textSize = when {
@@ -603,7 +621,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
                     if (key.action == KeyAction.SHIFT) {
                         shiftPointers.add(pointerId)
-                        isShifted = !isShifted
+                        toggleShiftOrCapsLock()
                     } else if (key.repeatable) {
                         handleKeyPress(key)
                         startKeyRepeat(pointerId, key)
@@ -738,9 +756,20 @@ class KeyboardLayoutView @JvmOverloads constructor(
         return null
     }
 
+    private fun toggleShiftOrCapsLock() {
+        val now = System.currentTimeMillis()
+        shiftState = when {
+            shiftState == ShiftState.CAPS_LOCK -> ShiftState.OFF
+            shiftState == ShiftState.SHIFTED && (now - lastShiftTapTimeMs) <= DOUBLE_TAP_CAPS_MS -> ShiftState.CAPS_LOCK
+            shiftState == ShiftState.SHIFTED -> ShiftState.OFF
+            else -> ShiftState.SHIFTED
+        }
+        lastShiftTapTimeMs = now
+    }
+
     private fun handleKeyPress(key: KeySpec) {
         when (key.action) {
-            KeyAction.SHIFT -> isShifted = !isShifted
+            KeyAction.SHIFT -> toggleShiftOrCapsLock()
             KeyAction.BACKSPACE -> listener?.onDelete()
             KeyAction.ENTER -> listener?.onKeyEvent(KeyEvent.KEYCODE_ENTER)
             KeyAction.SPACE -> listener?.onText(" ")
@@ -765,8 +794,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     raw
                 }
                 listener?.onText(out)
-                if (isShifted && shiftPointers.isEmpty() && mode == KeyboardMode.ALPHA) {
-                    isShifted = false
+                if (shiftState == ShiftState.SHIFTED && shiftPointers.isEmpty() && mode == KeyboardMode.ALPHA) {
+                    shiftState = ShiftState.OFF
                 }
             }
         }
@@ -822,6 +851,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         private const val REPEAT_INITIAL_DELAY_MS = 300L
         private const val REPEAT_INTERVAL_MS = 42L
         private const val LONG_PRESS_DELAY_MS = 280L
+        private const val DOUBLE_TAP_CAPS_MS = 350L
         const val MIN_HEIGHT_SCALE = 0.75f
         const val MAX_HEIGHT_SCALE = 1.45f
         const val MIN_BOTTOM_OFFSET_DP = 0f
