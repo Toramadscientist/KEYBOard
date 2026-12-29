@@ -38,6 +38,7 @@ class SettingsActivity : Activity() {
     private lateinit var pageSound: LinearLayout
     private lateinit var pageWallpaper: LinearLayout
     private lateinit var pageTyping: LinearLayout
+    private lateinit var pageAccessibility: LinearLayout
     private var currentPage = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,12 +57,14 @@ class SettingsActivity : Activity() {
         pageSound = findViewById(R.id.page_sound)
         pageWallpaper = findViewById(R.id.page_wallpaper)
         pageTyping = findViewById(R.id.page_typing)
+        pageAccessibility = findViewById(R.id.page_accessibility)
 
-        findViewById<View>(R.id.cat_setup).setOnClickListener { showPage(1, "Setup & Hardware") }
-        findViewById<View>(R.id.cat_layout).setOnClickListener { showPage(2, "Layout & Size") }
-        findViewById<View>(R.id.cat_sound).setOnClickListener { showPage(3, "Sound & Vibration") }
-        findViewById<View>(R.id.cat_wallpaper).setOnClickListener { showPage(4, "Wallpaper & Image") }
-        findViewById<View>(R.id.cat_typing).setOnClickListener { showPage(5, "Typing & Languages") }
+        findViewById<View>(R.id.cat_setup).setOnClickListener { showPage(1, getString(R.string.cat_setup_title)) }
+        findViewById<View>(R.id.cat_layout).setOnClickListener { showPage(2, getString(R.string.cat_layout_title)) }
+        findViewById<View>(R.id.cat_sound).setOnClickListener { showPage(3, getString(R.string.cat_sound_title)) }
+        findViewById<View>(R.id.cat_wallpaper).setOnClickListener { showPage(4, getString(R.string.cat_wallpaper_title)) }
+        findViewById<View>(R.id.cat_typing).setOnClickListener { showPage(5, getString(R.string.cat_typing_title)) }
+        findViewById<View>(R.id.cat_accessibility).setOnClickListener { showPage(6, getString(R.string.cat_accessibility_title)) }
         backBtn.setOnClickListener { showPage(0, getString(R.string.settings_title)) }
 
         // Page 1: Setup & Hardware
@@ -133,11 +136,11 @@ class SettingsActivity : Activity() {
         val savedTopBar = prefs.getInt(MinimalKeyboardService.KEY_TOP_BAR_DP, 38).coerceIn(28, 48)
         topBarSeekBar.max = 20
         topBarSeekBar.progress = savedTopBar - 28
-        topBarValueView.text = "${savedTopBar}dp"
+        topBarValueView.text = getString(R.string.pref_dp_value, savedTopBar)
         topBarSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val dp = 28 + progress
-                topBarValueView.text = "${dp}dp"
+                topBarValueView.text = getString(R.string.pref_dp_value, dp)
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_TOP_BAR_DP, dp).apply()
                     previewView.topBarHeightDp = dp.toFloat()
@@ -162,10 +165,24 @@ class SettingsActivity : Activity() {
         val hapticSwitch = findViewById<Switch>(R.id.switch_haptic)
         val vibStrengthGroup = findViewById<RadioGroup>(R.id.rg_vib_strength)
 
+        fun updateSoundControlsEnabled(enabled: Boolean) {
+            soundVolSeekBar.isEnabled = enabled
+            for (i in 0 until soundStyleGroup.childCount) {
+                soundStyleGroup.getChildAt(i).isEnabled = enabled
+            }
+        }
+        fun updateVibControlsEnabled(enabled: Boolean) {
+            for (i in 0 until vibStrengthGroup.childCount) {
+                vibStrengthGroup.getChildAt(i).isEnabled = enabled
+            }
+        }
+
         soundSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_SOUND_ENABLED, false)
+        updateSoundControlsEnabled(soundSwitch.isChecked)
         soundSwitch.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(MinimalKeyboardService.KEY_SOUND_ENABLED, isChecked).apply()
             previewView.soundEnabled = isChecked
+            updateSoundControlsEnabled(isChecked)
         }
 
         val savedStyle = prefs.getInt(MinimalKeyboardService.KEY_SOUND_STYLE, 0)
@@ -191,11 +208,11 @@ class SettingsActivity : Activity() {
         val savedVol = prefs.getInt(MinimalKeyboardService.KEY_SOUND_VOLUME, 50).coerceIn(10, 100)
         soundVolSeekBar.max = 90
         soundVolSeekBar.progress = savedVol - 10
-        soundVolValue.text = "${savedVol}%"
+        soundVolValue.text = getString(R.string.pref_height_value, savedVol)
         soundVolSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val vol = 10 + progress
-                soundVolValue.text = "${vol}%"
+                soundVolValue.text = getString(R.string.pref_height_value, vol)
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_SOUND_VOLUME, vol).apply()
                     previewView.soundVolume = vol
@@ -206,9 +223,11 @@ class SettingsActivity : Activity() {
         })
 
         hapticSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_HAPTIC, false)
+        updateVibControlsEnabled(hapticSwitch.isChecked)
         hapticSwitch.setOnCheckedChangeListener { _, isChecked ->
             prefs.edit().putBoolean(MinimalKeyboardService.KEY_HAPTIC, isChecked).apply()
             previewView.hapticEnabled = isChecked
+            updateVibControlsEnabled(isChecked)
         }
 
         val savedVib = prefs.getInt(MinimalKeyboardService.KEY_VIB_STRENGTH, 1)
@@ -310,6 +329,19 @@ class SettingsActivity : Activity() {
             previewView.keyPreviewEnabled = isChecked
         }
 
+        // Page 6: Accessibility & Hidden Keys (CTRL / ALT / F1-F12)
+        val fnRowSwitch = findViewById<Switch>(R.id.switch_fn_row)
+        val previewFnKeysBtn = findViewById<Button>(R.id.btn_preview_fn_keys)
+
+        fnRowSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_FN_ROW_ENABLED, false)
+        fnRowSwitch.setOnCheckedChangeListener { _, isChecked ->
+            prefs.edit().putBoolean(MinimalKeyboardService.KEY_FN_ROW_ENABLED, isChecked).apply()
+            previewView.showFnKeysRow = isChecked
+        }
+        previewFnKeysBtn.setOnClickListener {
+            previewView.enterFnKeysMode()
+        }
+
         hardwareMonitor = HardwareKeyboardMonitor(this) { connected -> updateStatusText(connected) }
         hardwareMonitor.start()
         updateStatusText(hardwareMonitor.isPhysicalKeyboardConnected())
@@ -327,6 +359,7 @@ class SettingsActivity : Activity() {
         pageSound.visibility = if (page == 3) View.VISIBLE else View.GONE
         pageWallpaper.visibility = if (page == 4) View.VISIBLE else View.GONE
         pageTyping.visibility = if (page == 5) View.VISIBLE else View.GONE
+        pageAccessibility.visibility = if (page == 6) View.VISIBLE else View.GONE
     }
 
     @Deprecated("Deprecated in Java")
@@ -355,6 +388,7 @@ class SettingsActivity : Activity() {
         previewView.soundStyleId = prefs.getInt(MinimalKeyboardService.KEY_SOUND_STYLE, 0)
         previewView.soundVolume = prefs.getInt(MinimalKeyboardService.KEY_SOUND_VOLUME, 50)
         previewView.vibStrengthId = prefs.getInt(MinimalKeyboardService.KEY_VIB_STRENGTH, 1)
+        previewView.showFnKeysRow = prefs.getBoolean(MinimalKeyboardService.KEY_FN_ROW_ENABLED, false)
         val langCode = prefs.getString(MinimalKeyboardService.KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
         previewView.setKeyboardLanguage(
             LanguageLayouts.KeyboardLang.values().firstOrNull { it.code == langCode }

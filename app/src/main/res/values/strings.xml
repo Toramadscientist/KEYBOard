@@ -4,6 +4,25 @@
     <string name="ime_name">KEYBOard</string>
     <string name="subtype_en_us">English (US)</string>
     <string name="settings_title">KEYBOard Settings</string>
+    <string name="settings_back">← Back</string>
+
+    <!-- Category Titles & Summaries -->
+    <string name="cat_setup_title">Setup &amp; Hardware</string>
+    <string name="cat_setup_summary">Enable IME, Set Default Keyboard, Physical Keyboard Auto-hide</string>
+    <string name="cat_layout_title">Layout &amp; Size</string>
+    <string name="cat_layout_summary">Keyboard height, font size, top bar icon size, number row, resize</string>
+    <string name="cat_sound_title">Sound &amp; Vibration</string>
+    <string name="cat_sound_summary">Turn sound on/off, custom click styles, volume, vibration strength</string>
+    <string name="cat_wallpaper_title">Wallpaper &amp; Image</string>
+    <string name="cat_wallpaper_summary">Custom photo, dim overlay, crop-to-fill scaling</string>
+    <string name="cat_typing_title">Typing &amp; Languages</string>
+    <string name="cat_typing_summary">English, Indonesia, Japanese Romaji, Arabic, Russian, gestures</string>
+    <string name="cat_accessibility_title">Accessibility &amp; Hidden Keys</string>
+    <string name="cat_accessibility_summary">CTRL, ALT, ESC, TAB, and F1–F12 function keys menu</string>
+
+    <!-- Setup & Hardware -->
+    <string name="onboarding_title">Initial Setup Required</string>
+    <string name="onboarding_summary">Complete these 2 quick steps to start using KEYBOard across your apps:</string>
     <string name="pref_setup_enable">Enable KEYBOard</string>
     <string name="pref_setup_default">Set Default Keyboard</string>
     <string name="ime_status_active">Status: Active default keyboard</string>
@@ -11,32 +30,58 @@
     <string name="ime_status_disabled">Status: Not enabled yet (tap Enable KEYBOard first)</string>
     <string name="pref_auto_hide_title">Auto-hide on physical keyboard</string>
     <string name="pref_auto_hide_summary">Hide the virtual keyboard whenever a USB or Bluetooth keyboard is connected.</string>
+    <string name="status_connected">Physical keyboard: Connected</string>
+    <string name="status_disconnected">Physical keyboard: Not detected</string>
+
+    <!-- Layout & Size -->
     <string name="pref_height_title">Keyboard height</string>
     <string name="pref_height_value">%1$d%%</string>
     <string name="pref_font_size_title">Key font size</string>
     <string name="pref_topbar_size_title">Top bar icon size</string>
+    <string name="pref_dp_value">%1$ddp</string>
     <string name="pref_number_row_title">Show number row (1–0)</string>
     <string name="pref_number_row_summary">Add a dedicated digit row above QWERTY.</string>
-    <string name="pref_space_glide_title">Spacebar cursor gesture</string>
-    <string name="pref_space_glide_summary">Slide left/right on Spacebar to move the cursor.</string>
-    <string name="pref_key_preview_title">Key press popup</string>
-    <string name="pref_key_preview_summary">Show floating preview &amp; long-press unique symbols.</string>
+    <string name="pref_resize_preview_btn">Test Resize in Preview</string>
+
+    <!-- Sound & Vibration -->
     <string name="pref_sound_title">Key click sound</string>
-    <string name="pref_sound_summary">Play audio feedback when pressing keys.</string>
+    <string name="pref_sound_summary">Turn key press sound on or off (Silent).</string>
     <string name="pref_sound_style_title">Click sound style</string>
+    <string name="sound_style_system">System Click</string>
+    <string name="sound_style_soft">Soft Pop</string>
+    <string name="sound_style_typewriter">Typewriter</string>
+    <string name="sound_style_mech">Mechanical</string>
     <string name="pref_sound_volume_title">Sound volume</string>
     <string name="pref_haptic_title">Key vibration (haptic)</string>
     <string name="pref_haptic_summary">Subtle vibration feedback when pressing keys.</string>
     <string name="pref_vib_strength_title">Vibration strength</string>
+    <string name="vib_light">Light</string>
+    <string name="vib_medium">Medium</string>
+    <string name="vib_strong">Strong</string>
+
+    <!-- Wallpaper & Image -->
     <string name="pref_wallpaper_title">Keyboard wallpaper</string>
     <string name="pref_wallpaper_pick">Choose Photo</string>
     <string name="pref_wallpaper_clear">Clear Photo</string>
     <string name="pref_wallpaper_dim_title">Wallpaper dim / overlay</string>
     <string name="pref_wallpaper_crop_title">Wallpaper crop-to-fill</string>
     <string name="pref_wallpaper_crop_summary">Scale image to fill keyboard cleanly (off = fit center).</string>
-    <string name="pref_resize_preview_btn">Test Resize in Preview</string>
-    <string name="onboarding_title">Initial Setup Required</string>
-    <string name="onboarding_summary">Complete these 2 quick steps to start using KEYBOard across your apps:</string>
-    <string name="status_connected">Physical keyboard: Connected</string>
-    <string name="status_disconnected">Physical keyboard: Not detected</string>
+
+    <!-- Typing & Languages -->
+    <string name="pref_default_lang_title">Default Keyboard Layout Language</string>
+    <string name="lang_en">English</string>
+    <string name="lang_id">Indonesia</string>
+    <string name="lang_ja">日本語 (Romaji → Hiragana)</string>
+    <string name="lang_ar">العربية</string>
+    <string name="lang_ru">Русский</string>
+    <string name="pref_space_glide_title">Spacebar cursor gesture</string>
+    <string name="pref_space_glide_summary">Slide left/right on Spacebar to move the cursor.</string>
+    <string name="pref_key_preview_title">Key press popup</string>
+    <string name="pref_key_preview_summary">Show floating preview &amp; long-press unique symbols.</string>
+
+    <!-- Accessibility & Hidden Keys (CTRL / ALT / F1-F12) -->
+    <string name="pref_fn_row_title">Show CTRL / ALT / ESC / TAB bar</string>
+    <string name="pref_fn_row_summary">Pin the modifier &amp; arrow bar above the keyboard for terminals and shortcuts (Ctrl+C, Ctrl+V, Alt+Tab).</string>
+    <string name="pref_fn_panel_btn">Preview Hidden F1–F12 &amp; CTRL/ALT Panel</string>
+    <string name="pref_fn_panel_hint">Tip: You can also open F1–F12 &amp; CTRL/ALT anytime from the keyboard Menu Grid (⊞ → Ctrl/F1-12).</string>
 </resources>

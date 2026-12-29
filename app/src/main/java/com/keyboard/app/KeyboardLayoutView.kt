@@ -47,6 +47,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         fun onText(text: String)
         fun onDelete()
         fun onKeyEvent(keyCode: Int)
+        fun onKeyEventWithMeta(keyCode: Int, metaState: Int) {}
         fun onContextAction(actionId: Int) {}
         fun onCommitReplace(deleteCount: Int, text: String) {}
         fun getActiveFieldText(): String = ""
@@ -61,12 +62,12 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private enum class KeyboardMode {
-        ALPHA, SYMBOLS_1, SYMBOLS_2, NUMPAD, EMOJI, CLIPBOARD, EDIT, MENU, LANG_MENU
+        ALPHA, SYMBOLS_1, SYMBOLS_2, NUMPAD, EMOJI, CLIPBOARD, EDIT, MENU, LANG_MENU, FN_KEYS
     }
 
     private enum class KeyAction {
         TEXT, SHIFT, BACKSPACE, ENTER, SPACE, KEY_EVENT,
-        MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA, MODE_EMOJI
+        MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA, MODE_EMOJI, CTRL, ALT
     }
 
     private enum class DragTarget {
@@ -173,6 +174,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     var keyPreviewEnabled: Boolean = true
     var spaceGlideEnabled: Boolean = true
+    var showFnKeysRow: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (!value) {
+                    ctrlActive = false
+                    altActive = false
+                }
+                if (width > 0 && height > 0) relayoutAllKeys()
+                requestLayout()
+                invalidate()
+            }
+        }
+
+    private var ctrlActive = false
+    private var altActive = false
+
+    fun enterFnKeysMode() {
+        mode = KeyboardMode.FN_KEYS
+        if (width > 0 && height > 0) relayoutAllKeys()
+        invalidate()
+    }
 
     private var currentLang = LanguageLayouts.KeyboardLang.EN
     private var romajiBuffer = StringBuilder()
@@ -497,6 +520,52 @@ class KeyboardLayoutView @JvmOverloads constructor(
         )
     )
 
+    // Accessibility / Hidden Function & Modifier Keys (CTRL, ALT, ESC, TAB, F1-F12)
+    private val fnBarKeys: List<KeySpec> = listOf(
+        KeySpec("CTRL", action = KeyAction.CTRL, weight = 1.2f, isSpecial = true),
+        KeySpec("ALT", action = KeyAction.ALT, weight = 1.1f, isSpecial = true),
+        KeySpec("ESC", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_ESCAPE, weight = 1.0f, isSpecial = true),
+        KeySpec("TAB", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_TAB, weight = 1.0f, isSpecial = true),
+        KeySpec("◀", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_LEFT, weight = 0.85f, isSpecial = true),
+        KeySpec("▼", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_DOWN, weight = 0.85f, isSpecial = true),
+        KeySpec("▲", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_UP, weight = 0.85f, isSpecial = true),
+        KeySpec("▶", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_RIGHT, weight = 0.85f, isSpecial = true)
+    )
+
+    private val fnPanelRows: List<List<KeySpec>> = listOf(
+        listOf(
+            KeySpec("F1", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F1),
+            KeySpec("F2", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F2),
+            KeySpec("F3", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F3),
+            KeySpec("F4", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F4),
+            KeySpec("F5", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F5),
+            KeySpec("F6", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F6)
+        ),
+        listOf(
+            KeySpec("F7", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F7),
+            KeySpec("F8", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F8),
+            KeySpec("F9", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F9),
+            KeySpec("F10", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F10),
+            KeySpec("F11", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F11),
+            KeySpec("F12", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_F12)
+        ),
+        listOf(
+            KeySpec("CTRL", action = KeyAction.CTRL, weight = 1.2f, isSpecial = true),
+            KeySpec("ALT", action = KeyAction.ALT, weight = 1.2f, isSpecial = true),
+            KeySpec("ESC", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_ESCAPE, weight = 1.1f, isSpecial = true),
+            KeySpec("TAB", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_TAB, weight = 1.1f, isSpecial = true),
+            KeySpec("DEL", action = KeyAction.BACKSPACE, weight = 1.2f, isSpecial = true, repeatable = true)
+        ),
+        listOf(
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.3f, isSpecial = true),
+            KeySpec("◀", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_LEFT, weight = 1.0f, isSpecial = true),
+            KeySpec("▼", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_DOWN, weight = 1.0f, isSpecial = true),
+            KeySpec("▲", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_UP, weight = 1.0f, isSpecial = true),
+            KeySpec("▶", action = KeyAction.KEY_EVENT, keyCode = KeyEvent.KEYCODE_DPAD_RIGHT, weight = 1.0f, isSpecial = true),
+            KeySpec("ENTER", action = KeyAction.ENTER, weight = 1.3f, isSpecial = true)
+        )
+    )
+
     // Categorized open-source Unicode Emoji state (categories at BOTTOM)
     private val emojiCategories = EmojiData.Category.values()
     private var currentEmojiCategory = EmojiData.Category.SMILEYS
@@ -583,14 +652,19 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun currentRows(): List<List<KeySpec>> = when (mode) {
-        KeyboardMode.ALPHA -> when (currentLang) {
-            LanguageLayouts.KeyboardLang.AR -> if (showNumberRow) listOf(numberRowKeys) + arabicKeyRows else arabicKeyRows
-            LanguageLayouts.KeyboardLang.RU -> if (showNumberRow) listOf(numberRowKeys) + russianKeyRows else russianKeyRows
-            else -> if (showNumberRow) listOf(numberRowKeys) + alphaRows else alphaRows
+        KeyboardMode.ALPHA -> {
+            val base = when (currentLang) {
+                LanguageLayouts.KeyboardLang.AR -> arabicKeyRows
+                LanguageLayouts.KeyboardLang.RU -> russianKeyRows
+                else -> alphaRows
+            }
+            val withNum = if (showNumberRow) listOf(numberRowKeys) + base else base
+            if (showFnKeysRow) listOf(fnBarKeys) + withNum else withNum
         }
         KeyboardMode.SYMBOLS_1 -> symbols1Rows
         KeyboardMode.SYMBOLS_2 -> symbols2Rows
         KeyboardMode.NUMPAD -> numpadRows
+        KeyboardMode.FN_KEYS -> fnPanelRows
         else -> alphaRows
     }
 
@@ -768,8 +842,17 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val baseRowHeightDp = if (isLandscape) 50f else 64f
-        val rowCount = if (showNumberRow && mode == KeyboardMode.ALPHA) 5 else 4
-        val rowHeightPx = (baseRowHeightDp * (if (rowCount == 5) 0.86f else 1f)) * heightScale * density
+        var rowCount = 4
+        if (mode == KeyboardMode.ALPHA) {
+            if (showNumberRow) rowCount++
+            if (showFnKeysRow) rowCount++
+        }
+        val scaleAdj = when (rowCount) {
+            6 -> 0.76f
+            5 -> 0.86f
+            else -> 1f
+        }
+        val rowHeightPx = (baseRowHeightDp * scaleAdj) * heightScale * density
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
         val desiredHeight = (rowCount * rowHeightPx + (rowCount - 1) * keyGapY + topPaddingPx + bottomPad).toInt()
         setMeasuredDimension(width, resolveSize(desiredHeight, heightMeasureSpec))
@@ -786,12 +869,28 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         computeTopBarBounds(w)
-        computeBoundsFor(if (showNumberRow) listOf(numberRowKeys) + alphaRows else alphaRows, w, h, true)
-        computeBoundsFor(if (showNumberRow) listOf(numberRowKeys) + arabicKeyRows else arabicKeyRows, w, h, false)
-        computeBoundsFor(if (showNumberRow) listOf(numberRowKeys) + russianKeyRows else russianKeyRows, w, h, false)
+        val alphaWithRows = buildList {
+            if (showFnKeysRow) add(fnBarKeys)
+            if (showNumberRow) add(numberRowKeys)
+            addAll(alphaRows)
+        }
+        val arWithRows = buildList {
+            if (showFnKeysRow) add(fnBarKeys)
+            if (showNumberRow) add(numberRowKeys)
+            addAll(arabicKeyRows)
+        }
+        val ruWithRows = buildList {
+            if (showFnKeysRow) add(fnBarKeys)
+            if (showNumberRow) add(numberRowKeys)
+            addAll(russianKeyRows)
+        }
+        computeBoundsFor(alphaWithRows, w, h, true)
+        computeBoundsFor(arWithRows, w, h, false)
+        computeBoundsFor(ruWithRows, w, h, false)
         computeBoundsFor(symbols1Rows, w, h, false)
         computeBoundsFor(symbols2Rows, w, h, false)
         computeBoundsFor(numpadRows, w, h, false)
+        computeBoundsFor(fnPanelRows, w, h, false)
         computeEmojiBounds(w, h)
         computeClipboardBounds(w, h)
         computeEditBounds(w, h)
@@ -942,14 +1041,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
             Triple("edit", "Text Edit", false),
             Triple("translate", "Translate", tlBarActive),
             Triple("voice", "Voice STT", false),
+            Triple("fn", "Ctrl/F1-12", mode == KeyboardMode.FN_KEYS || showFnKeysRow),
             Triple("sound", "Sound", soundEnabled),
             Triple("numrow", "Number Row", showNumberRow),
             Triple("numpad", "Numpad", false),
             Triple("lang", "Language", false),
             Triple("onehand", oneHandLabel, oneHandedMode != 0),
             Triple("glide", "Space Glide", spaceGlideEnabled),
-            Triple("resize", "Resize", false),
-            Triple("settings", "Settings", false)
+            Triple("resize", "Resize", false)
         )
 
         val cols = 4
@@ -1009,7 +1108,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val rowCount = rows.size
         val usableHeight = totalHeight - topPaddingPx - bottomPad - keyGapY * (rowCount - 1)
         val rowHeight = (usableHeight / rowCount).coerceAtLeast(24f * density)
-        val middleAlphaRowIdx = if (isAlpha && showNumberRow) 2 else if (isAlpha) 1 else -1
+        val middleAlphaRowIdx = if (isAlpha) {
+            1 + (if (showFnKeysRow) 1 else 0) + (if (showNumberRow) 1 else 0)
+        } else -1
 
         for (r in rows.indices) {
             val row = rows[r]
@@ -1124,12 +1225,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
         for (row in currentRows()) {
             for (key in row) {
                 val isShiftKeyActive = key.action == KeyAction.SHIFT && shiftActive
+                val isModifierActive = (key.action == KeyAction.CTRL && ctrlActive) ||
+                    (key.action == KeyAction.ALT && altActive)
                 val isEnterKey = key.action == KeyAction.ENTER
                 val isPressed = isKeyPressed(key)
 
                 bgPaint.color = when {
                     isPressed -> activePressedColor
-                    isShiftKeyActive -> activeShiftColor
+                    isShiftKeyActive || isModifierActive -> activeShiftColor
                     isEnterKey -> activeShiftColor
                     key.isSpecial -> activeSpecialColor
                     else -> activeKeyColor
@@ -1175,7 +1278,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                             displayLabel.length > 1 -> secondaryTextSizePx * fontScale
                             else -> primaryTextSizePx * fontScale
                         }
-                        textPaint.color = if (isShiftKeyActive) colorActiveText else colorText
+                        textPaint.color = if (isShiftKeyActive || isModifierActive) colorActiveText else colorText
                         val fm = textPaint.fontMetrics
                         val baseline = -(fm.ascent + fm.descent) / 2f
                         canvas.drawText(displayLabel, key.bounds.centerX(), key.bounds.centerY() + baseline, textPaint)
@@ -1972,6 +2075,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     mode = KeyboardMode.ALPHA
                     listener?.onStartVoiceInput(currentLang)
                 }
+                "fn" -> {
+                    mode = KeyboardMode.FN_KEYS
+                    relayoutAllKeys()
+                }
                 "sound" -> {
                     soundEnabled = !soundEnabled
                     listener?.onSettingToggled(MinimalKeyboardService.KEY_SOUND_ENABLED, soundEnabled)
@@ -2337,6 +2444,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private fun handleKeyPress(key: KeySpec) {
         when (key.action) {
             KeyAction.SHIFT -> toggleShiftOrCapsLock()
+            KeyAction.CTRL -> {
+                ctrlActive = !ctrlActive
+                invalidate()
+            }
+            KeyAction.ALT -> {
+                altActive = !altActive
+                invalidate()
+            }
             KeyAction.BACKSPACE -> {
                 if (tlBarActive) {
                     if (tlInputText.isNotEmpty()) tlInputText = tlInputText.dropLast(1)
@@ -2362,7 +2477,17 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     listener?.onText(" ")
                 }
             }
-            KeyAction.KEY_EVENT -> listener?.onKeyEvent(key.keyCode)
+            KeyAction.KEY_EVENT -> {
+                val meta = (if (ctrlActive) KeyEvent.META_CTRL_ON else 0) or
+                    (if (altActive) KeyEvent.META_ALT_ON else 0)
+                if (meta != 0) {
+                    listener?.onKeyEventWithMeta(key.keyCode, meta)
+                    ctrlActive = false
+                    altActive = false
+                } else {
+                    listener?.onKeyEvent(key.keyCode)
+                }
+            }
             KeyAction.MODE_SYMBOLS_1 -> { stopKeyRepeat(); mode = KeyboardMode.SYMBOLS_1 }
             KeyAction.MODE_SYMBOLS_2 -> { stopKeyRepeat(); mode = KeyboardMode.SYMBOLS_2 }
             KeyAction.MODE_ALPHA -> { stopKeyRepeat(); mode = KeyboardMode.ALPHA }
@@ -2373,6 +2498,22 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
             KeyAction.TEXT -> {
                 val raw = key.output ?: return
+                if ((ctrlActive || altActive) && raw.length == 1) {
+                    val ch = raw[0].lowercaseChar()
+                    val keyCode = when (ch) {
+                        in 'a'..'z' -> KeyEvent.KEYCODE_A + (ch - 'a')
+                        in '0'..'9' -> KeyEvent.KEYCODE_0 + (ch - '0')
+                        else -> KeyEvent.KEYCODE_UNKNOWN
+                    }
+                    if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
+                        val meta = (if (ctrlActive) KeyEvent.META_CTRL_ON else 0) or
+                            (if (altActive) KeyEvent.META_ALT_ON else 0)
+                        listener?.onKeyEventWithMeta(keyCode, meta)
+                        ctrlActive = false
+                        altActive = false
+                        return
+                    }
+                }
                 val out = if (isEffectiveShiftActive() && mode == KeyboardMode.ALPHA && raw.length == 1) {
                     raw.uppercase()
                 } else {

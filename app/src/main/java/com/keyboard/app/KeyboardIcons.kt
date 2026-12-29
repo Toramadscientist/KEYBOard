@@ -186,7 +186,7 @@ object KeyboardIcons {
             "resize" -> drawResize(canvas, cx, cy, d, color)
             "settings" -> drawGear(canvas, cx, cy, d, color)
             "lang" -> drawTranslate(canvas, cx, cy, d, color)
-            "numpad", "numrow" -> {
+            "numpad", "numrow", "fn" -> {
                 strokePaint.color = color
                 strokePaint.strokeWidth = 1.5f * d
                 rect.set(cx - 7f * d, cy - 5.5f * d, cx + 7f * d, cy + 5.5f * d)

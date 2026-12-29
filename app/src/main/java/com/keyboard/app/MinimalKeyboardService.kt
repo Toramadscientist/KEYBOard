@@ -73,6 +73,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.soundStyleId = prefs.getInt(KEY_SOUND_STYLE, 0)
         view.soundVolume = prefs.getInt(KEY_SOUND_VOLUME, 50)
         view.vibStrengthId = prefs.getInt(KEY_VIB_STRENGTH, 1)
+        view.showFnKeysRow = prefs.getBoolean(KEY_FN_ROW_ENABLED, false)
         val langCode = prefs.getString(KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
         view.setKeyboardLanguage(
             LanguageLayouts.KeyboardLang.values().firstOrNull { it.code == langCode }
@@ -117,9 +118,14 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
     }
 
     override fun onKeyEvent(keyCode: Int) {
+        onKeyEventWithMeta(keyCode, 0)
+    }
+
+    override fun onKeyEventWithMeta(keyCode: Int, metaState: Int) {
         val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        val now = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState))
     }
 
     override fun onContextAction(actionId: Int) {
@@ -245,6 +251,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val KEY_SOUND_STYLE = "key_sound_style"
         const val KEY_SOUND_VOLUME = "key_sound_volume"
         const val KEY_VIB_STRENGTH = "key_vib_strength"
+        const val KEY_FN_ROW_ENABLED = "accessibility_fn_row_enabled"
         const val DEFAULT_HEIGHT_PERCENT = 100
         const val MIN_HEIGHT_PERCENT = 65
         const val MAX_HEIGHT_PERCENT = 160

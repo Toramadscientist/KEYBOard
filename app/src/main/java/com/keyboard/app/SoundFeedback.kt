@@ -36,6 +36,14 @@ class SoundFeedback(context: Context) {
     private var lastToneVolume = -1
 
     var soundEnabled: Boolean = false
+        set(value) {
+            field = value
+            if (!value) {
+                toneGenerator?.release()
+                toneGenerator = null
+                lastToneVolume = -1
+            }
+        }
     var soundStyle: SoundStyle = SoundStyle.SYSTEM
     var soundVolume: Int = 50 // 10..100
     var hapticEnabled: Boolean = false
