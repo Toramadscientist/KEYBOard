@@ -34,5 +34,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".VoiceInputActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
     </application>
 </manifest>

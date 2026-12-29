@@ -14,6 +14,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
 
     private lateinit var hardwareMonitor: HardwareKeyboardMonitor
     private var keyboardView: KeyboardLayoutView? = null
+    private var currentImeOptions: Int = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -36,18 +37,53 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
         val view = root.findViewById<KeyboardLayoutView>(R.id.keyboard_view)
         view.listener = this
-        view.heightScale = getSavedHeightScale()
-        view.bottomOffsetDp = getSavedBottomOffsetDp()
-        view.reloadWallpaper()
+        applySavedPreferences(view)
         keyboardView = view
         return root
     }
 
     override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        keyboardView?.heightScale = getSavedHeightScale()
-        keyboardView?.bottomOffsetDp = getSavedBottomOffsetDp()
-        keyboardView?.reloadWallpaper()
+        val view = keyboardView ?: return
+        view.exitResizeMode()
+        applySavedPreferences(view)
+        currentImeOptions = info?.imeOptions ?: 0
+        view.setEditorInfo(info?.inputType ?: 0, currentImeOptions)
+        // Commit any Speech-to-Text result returned by VoiceInputActivity
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pendingVoice = prefs.getString(KEY_PENDING_VOICE_TEXT, null)
+        if (!pendingVoice.isNullOrEmpty()) {
+            prefs.edit().remove(KEY_PENDING_VOICE_TEXT).apply()
+            currentInputConnection?.commitText("$pendingVoice ", 1)
+        }
+    }
+
+    private fun applySavedPreferences(view: KeyboardLayoutView) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        view.heightScale = getSavedHeightScale()
+        view.widthScale = getSavedWidthScale()
+        view.bottomOffsetDp = getSavedBottomOffsetDp()
+        view.showNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false)
+        view.hapticEnabled = prefs.getBoolean(KEY_HAPTIC, false)
+        view.keyPreviewEnabled = prefs.getBoolean(KEY_KEY_PREVIEW, true)
+        view.spaceGlideEnabled = prefs.getBoolean(KEY_SPACE_GLIDE, true)
+        view.fontScale = (prefs.getInt(KEY_FONT_PERCENT, 100) / 100f).coerceIn(0.8f, 1.35f)
+        view.wallpaperDim = prefs.getInt(KEY_WALLPAPER_DIM, 35)
+        view.wallpaperCrop = prefs.getBoolean(KEY_WALLPAPER_CROP, true)
+        view.oneHandedMode = prefs.getInt(KEY_ONE_HANDED, 0)
+        view.topBarHeightDp = prefs.getInt(KEY_TOP_BAR_DP, 38).toFloat()
+        view.soundEnabled = prefs.getBoolean(KEY_SOUND_ENABLED, false)
+        view.soundStyleId = prefs.getInt(KEY_SOUND_STYLE, 0)
+        view.soundVolume = prefs.getInt(KEY_SOUND_VOLUME, 50)
+        view.vibStrengthId = prefs.getInt(KEY_VIB_STRENGTH, 1)
+        view.reloadCustomSound()
+        view.showFnKeysRow = prefs.getBoolean(KEY_FN_ROW_ENABLED, false)
+        val langCode = prefs.getString(KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
+        view.setKeyboardLanguage(
+            LanguageLayouts.KeyboardLang.values().firstOrNull { it.code == langCode }
+                ?: LanguageLayouts.KeyboardLang.EN
+        )
+        view.reloadWallpaper()
     }
 
     override fun onEvaluateFullscreenMode(): Boolean {
@@ -86,21 +122,107 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
     }
 
     override fun onKeyEvent(keyCode: Int) {
-        val ic = currentInputConnection ?: return
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        onKeyEventWithMeta(keyCode, 0)
     }
 
-    override fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {
+    override fun onEnterAction(forceNewline: Boolean) {
+        val ic = currentInputConnection ?: return
+        if (forceNewline) {
+            onKeyEvent(KeyEvent.KEYCODE_ENTER)
+            return
+        }
+        val noEnterAction = (currentImeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val action = currentImeOptions and android.view.inputmethod.EditorInfo.IME_MASK_ACTION
+        if (!noEnterAction && action != android.view.inputmethod.EditorInfo.IME_ACTION_NONE &&
+            action != android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
+        ) {
+            ic.performEditorAction(action)
+        } else {
+            onKeyEvent(KeyEvent.KEYCODE_ENTER)
+        }
+    }
+
+    override fun onKeyEventWithMeta(keyCode: Int, metaState: Int) {
+        val ic = currentInputConnection ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState))
+    }
+
+    override fun onContextAction(actionId: Int) {
+        val ic = currentInputConnection ?: return
+        ic.performContextMenuAction(actionId)
+    }
+
+    override fun onCommitReplace(deleteCount: Int, text: String) {
+        val ic = currentInputConnection ?: return
+        if (deleteCount > 0) {
+            ic.deleteSurroundingText(deleteCount, 0)
+        }
+        ic.commitText(text, 1)
+    }
+
+    override fun onResizeFinished(heightScale: Float, widthScale: Float, bottomOffsetDp: Float) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val percent = (heightScale * 100f).toInt().coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
+        val hPercent = (heightScale * 100f).toInt().coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
+        val wPercent = (widthScale * 100f).toInt().coerceIn(MIN_WIDTH_PERCENT, MAX_WIDTH_PERCENT)
         prefs.edit()
-            .putInt(KEY_HEIGHT_PERCENT, percent)
+            .putInt(KEY_HEIGHT_PERCENT, hPercent)
+            .putInt(KEY_WIDTH_PERCENT, wPercent)
             .putFloat(KEY_BOTTOM_OFFSET_DP, bottomOffsetDp.coerceIn(
                 KeyboardLayoutView.MIN_BOTTOM_OFFSET_DP,
                 KeyboardLayoutView.MAX_BOTTOM_OFFSET_DP
             ))
             .apply()
+    }
+
+    override fun getActiveFieldText(): String {
+        val ic = currentInputConnection ?: return ""
+        val selected = ic.getSelectedText(0)?.toString()
+        if (!selected.isNullOrBlank()) return selected
+        return ic.getTextBeforeCursor(500, 0)?.toString().orEmpty()
+    }
+
+    override fun replaceActiveFieldText(newText: String) {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText(newText, 1)
+        } else {
+            val before = ic.getTextBeforeCursor(500, 0)
+            if (!before.isNullOrEmpty()) {
+                ic.deleteSurroundingText(before.length, 0)
+            }
+            ic.commitText(newText, 1)
+        }
+    }
+
+    override fun onStartVoiceInput(lang: LanguageLayouts.KeyboardLang) {
+        val intent = android.content.Intent(this, VoiceInputActivity::class.java).apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(VoiceInputActivity.EXTRA_LANG_CODE, VoiceInputActivity.localeFor(lang))
+        }
+        startActivity(intent)
+    }
+
+    override fun onShowSystemImePicker() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        imm.showInputMethodPicker()
+    }
+
+    override fun onSettingStringChanged(key: String, value: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(key, value).apply()
+    }
+
+    override fun onSettingToggled(key: String, value: Boolean) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(key, value).apply()
+    }
+
+    override fun onSettingIntChanged(key: String, value: Int) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(key, value).apply()
     }
 
     override fun onOpenSettings() {
@@ -124,6 +246,15 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         )
     }
 
+    private fun getSavedWidthScale(): Float {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val percent = prefs.getInt(KEY_WIDTH_PERCENT, 100)
+        return (percent / 100f).coerceIn(
+            KeyboardLayoutView.MIN_WIDTH_SCALE,
+            KeyboardLayoutView.MAX_WIDTH_SCALE
+        )
+    }
+
     private fun getSavedBottomOffsetDp(): Float {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getFloat(KEY_BOTTOM_OFFSET_DP, 0f).coerceIn(
@@ -136,9 +267,28 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val PREFS_NAME = "minimal_keyboard_prefs"
         const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
         const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
+        const val KEY_WIDTH_PERCENT = "keyboard_width_percent"
         const val KEY_BOTTOM_OFFSET_DP = "keyboard_bottom_offset_dp"
+        const val MIN_WIDTH_PERCENT = 70
+        const val MAX_WIDTH_PERCENT = 100
+        const val KEY_NUMBER_ROW = "show_number_row"
+        const val KEY_HAPTIC = "haptic_feedback_enabled"
+        const val KEY_KEY_PREVIEW = "key_press_preview_enabled"
+        const val KEY_SPACE_GLIDE = "space_cursor_glide_enabled"
+        const val KEY_FONT_PERCENT = "keyboard_font_percent"
+        const val KEY_WALLPAPER_DIM = "wallpaper_dim_percent"
+        const val KEY_WALLPAPER_CROP = "wallpaper_crop_mode"
+        const val KEY_ONE_HANDED = "one_handed_mode"
+        const val KEY_KEYBOARD_LANG = "keyboard_language_code"
+        const val KEY_PENDING_VOICE_TEXT = "pending_voice_text"
+        const val KEY_TOP_BAR_DP = "top_bar_height_dp"
+        const val KEY_SOUND_ENABLED = "key_sound_enabled"
+        const val KEY_SOUND_STYLE = "key_sound_style"
+        const val KEY_SOUND_VOLUME = "key_sound_volume"
+        const val KEY_VIB_STRENGTH = "key_vib_strength"
+        const val KEY_FN_ROW_ENABLED = "accessibility_fn_row_enabled"
         const val DEFAULT_HEIGHT_PERCENT = 100
-        const val MIN_HEIGHT_PERCENT = 75
-        const val MAX_HEIGHT_PERCENT = 145
+        const val MIN_HEIGHT_PERCENT = 65
+        const val MAX_HEIGHT_PERCENT = 160
     }
 }
