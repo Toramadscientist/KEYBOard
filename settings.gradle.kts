@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MinimalTabletKeyboard"
+rootProject.name = "KEYBOard"
 include(":app")

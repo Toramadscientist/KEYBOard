@@ -1,4 +1,4 @@
-# Minimal Tablet Keyboard
+# KEYBOard
 
 A lightweight, zero-bloat Android **Input Method Editor (IME)** designed specifically for **Android tablets** with automatic real-time hiding when a physical USB or Bluetooth keyboard is connected.
 
