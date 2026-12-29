@@ -137,10 +137,10 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
-    private val keyGapX = 4.5f * density
-    private val keyGapY = 8f * density
+    private val keyGapX = 3.5f * density
+    private val keyGapY = 6.5f * density
     private val cornerRadiusPx = 10f * density
-    private val sidePaddingPx = 5f * density
+    private val sidePaddingPx = 3f * density
     private val topBarHeightPx = 38f * density
     private val topPaddingPx = topBarHeightPx + 6f * density
     private val baseBottomPaddingPx = 30f * density
@@ -352,7 +352,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val baseRowHeightDp = if (isLandscape) 48f else 62f
+        val baseRowHeightDp = if (isLandscape) 52f else 66f
         val rowHeightPx = baseRowHeightDp * heightScale * density
         val rowCount = 4
         val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
@@ -399,7 +399,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         for (r in rows.indices) {
             val row = rows[r]
-            val rowInset = if (r == 1 && rows === alphaRows) usableWidth * 0.035f else 0f
+            val rowInset = if (r == 1 && rows === alphaRows) usableWidth * 0.025f else 0f
             val rowWidth = usableWidth - rowInset * 2
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
             val rowGaps = keyGapX * (row.size - 1)
@@ -747,12 +747,32 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun findKeyAt(x: Float, y: Float): KeySpec? {
+        // Exact hit first
         for (row in currentRows()) {
             for (key in row) {
                 if (key.bounds.contains(x, y)) return key
             }
         }
-        return null
+        // Gboard-like nearest-key fallback so taps in tiny gaps never get dropped
+        var closest: KeySpec? = null
+        var bestDistSq = Float.MAX_VALUE
+        val maxFallbackDistPx = 22f * density
+        val maxDistSq = maxFallbackDistPx * maxFallbackDistPx
+        for (row in currentRows()) {
+            for (key in row) {
+                val dx = x - key.bounds.centerX()
+                val dy = y - key.bounds.centerY()
+                val distSq = dx * dx + dy * dy
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq
+                    closest = key
+                }
+            }
+        }
+        return if (closest != null &&
+            y >= topPaddingPx - 6f * density &&
+            bestDistSq <= maxDistSq * 4f
+        ) closest else null
     }
 
     private fun toggleShiftOrCapsLock() {
