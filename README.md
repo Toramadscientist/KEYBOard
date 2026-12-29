@@ -33,7 +33,7 @@ A lightweight, zero-bloat, open-source Android **Input Method Editor (IME)** des
   - **Speech-to-Text (STT):** Zero-permission voice typing via Android's built-in `RecognizerIntent`.
   - **Text Editing D-Pad:** Circular cursor D-pad with `Select All`, `Copy`, `Paste`, `Delete`, plus optional Spacebar cursor glide (gesture-safe).
   - **Smooth Interactive Resize:** Drag top/bottom/center handles without WindowManager stutter, or test Resize directly inside Settings.
-  - **User Add-ons:** Customize key corner radius, keycap border outlines, and add custom text/kaomoji snippets.
+  - **Custom Sound & Vibration:** Choose from 4 click sound styles (`System Click`, `Soft Pop`, `Typewriter`, `Mechanical`), adjustable volume, and 3 vibration strengths.
 
 ---
 
@@ -56,9 +56,9 @@ app/src/main/
     ├── KeyPopupData.kt                 # Diacritics, digits & unique symbols
     ├── LanguageLayouts.kt              # EN/ID/JA(Romaji)/AR/RU layouts
     ├── TranslateData.kt                # Offline open-source multilingual TL
-    ├── AddonsManager.kt                # Custom UI/UX & snippet add-ons
+    ├── SoundFeedback.kt                # Custom click sound & vibration engine
     ├── VoiceInputActivity.kt           # Zero-permission system STT bridge
-    └── SettingsActivity.kt             # Onboarding, live preview & preferences
+    └── SettingsActivity.kt             # Multi-page categorized settings + preview
 ```
 
 ---

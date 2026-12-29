@@ -68,8 +68,11 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         view.wallpaperDim = prefs.getInt(KEY_WALLPAPER_DIM, 35)
         view.wallpaperCrop = prefs.getBoolean(KEY_WALLPAPER_CROP, true)
         view.oneHandedMode = prefs.getInt(KEY_ONE_HANDED, 0)
-        view.keyCornerRadiusDp = AddonsManager.getCornerRadiusDp(this).toFloat()
-        view.keyBorderEnabled = AddonsManager.isKeyBorderEnabled(this)
+        view.topBarHeightDp = prefs.getInt(KEY_TOP_BAR_DP, 38).toFloat()
+        view.soundEnabled = prefs.getBoolean(KEY_SOUND_ENABLED, false)
+        view.soundStyleId = prefs.getInt(KEY_SOUND_STYLE, 0)
+        view.soundVolume = prefs.getInt(KEY_SOUND_VOLUME, 50)
+        view.vibStrengthId = prefs.getInt(KEY_VIB_STRENGTH, 1)
         val langCode = prefs.getString(KEY_KEYBOARD_LANG, LanguageLayouts.KeyboardLang.EN.code)
         view.setKeyboardLanguage(
             LanguageLayouts.KeyboardLang.values().firstOrNull { it.code == langCode }
@@ -237,7 +240,11 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val KEY_ONE_HANDED = "one_handed_mode"
         const val KEY_KEYBOARD_LANG = "keyboard_language_code"
         const val KEY_PENDING_VOICE_TEXT = "pending_voice_text"
-        const val KEY_OPEN_RESIZE_ON_NEXT = "open_resize_on_next_show"
+        const val KEY_TOP_BAR_DP = "top_bar_height_dp"
+        const val KEY_SOUND_ENABLED = "key_sound_enabled"
+        const val KEY_SOUND_STYLE = "key_sound_style"
+        const val KEY_SOUND_VOLUME = "key_sound_volume"
+        const val KEY_VIB_STRENGTH = "key_vib_strength"
         const val DEFAULT_HEIGHT_PERCENT = 100
         const val MIN_HEIGHT_PERCENT = 65
         const val MAX_HEIGHT_PERCENT = 160

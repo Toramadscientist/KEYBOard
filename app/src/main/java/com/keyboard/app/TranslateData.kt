@@ -204,6 +204,121 @@ object TranslateData {
             Lang.ID to "sampai jumpa", Lang.JA to "mata ne", Lang.AR to "إلى اللقاء",
             Lang.ES to "hasta luego", Lang.FR to "à bientôt", Lang.DE to "bis bald",
             Lang.KO to "또 봐요", Lang.ZH to "再见", Lang.JV to "ketemu maneh", Lang.SU to "dugi ka pendak deui"
+        ),
+        "good afternoon" to mapOf(
+            Lang.ID to "selamat siang", Lang.JA to "konnichiwa", Lang.AR to "مساء الخير",
+            Lang.ES to "buenas tardes", Lang.FR to "bon après-midi", Lang.DE to "guten Tag",
+            Lang.KO to "좋은 오후", Lang.ZH to "下午好", Lang.JV to "sugeng siang", Lang.SU to "wilujeng siang"
+        ),
+        "good evening" to mapOf(
+            Lang.ID to "selamat sore", Lang.JA to "konbanwa (こんばんは)", Lang.AR to "مساء الخير",
+            Lang.ES to "buenas tardes", Lang.FR to "bonsoir", Lang.DE to "guten Abend",
+            Lang.KO to "좋은 저녁", Lang.ZH to "晚上好", Lang.JV to "sugeng sonten", Lang.SU to "wilujeng sonten"
+        ),
+        "how much" to mapOf(
+            Lang.ID to "berapa harganya", Lang.JA to "ikura desu ka", Lang.AR to "كم السعر",
+            Lang.ES to "cuánto cuesta", Lang.FR to "combien", Lang.DE to "wie viel",
+            Lang.KO to "얼마예요", Lang.ZH to "多少钱", Lang.JV to "piro regane", Lang.SU to "sabaraha hargana"
+        ),
+        "i understand" to mapOf(
+            Lang.ID to "saya mengerti", Lang.JA to "wakarimashita", Lang.AR to "أنا أفهم",
+            Lang.ES to "entiendo", Lang.FR to "je comprends", Lang.DE to "ich verstehe",
+            Lang.KO to "이해했어요", Lang.ZH to "我明白了", Lang.JV to "aku ngerti", Lang.SU to "abdi ngartos"
+        ),
+        "don't know" to mapOf(
+            Lang.ID to "tidak tahu", Lang.JA to "shiranai", Lang.AR to "لا أعرف",
+            Lang.ES to "no sé", Lang.FR to "je ne sais pas", Lang.DE to "ich weiß nicht",
+            Lang.KO to "모르겠어요", Lang.ZH to "不知道", Lang.JV to "ora ngerti", Lang.SU to "teu terang"
+        ),
+        "happy" to mapOf(
+            Lang.ID to "senang", Lang.JA to "ureshii", Lang.AR to "سعيد",
+            Lang.ES to "feliz", Lang.FR to "heureux", Lang.DE to "glücklich",
+            Lang.KO to "행복해요", Lang.ZH to "开心", Lang.JV to "seneng", Lang.SU to "bungah"
+        ),
+        "sad" to mapOf(
+            Lang.ID to "sedih", Lang.JA to "kanashii", Lang.AR to "حزين",
+            Lang.ES to "triste", Lang.FR to "triste", Lang.DE to "traurig",
+            Lang.KO to "슬퍼요", Lang.ZH to "难过", Lang.JV to "sedhih", Lang.SU to "sedih"
+        ),
+        "tired" to mapOf(
+            Lang.ID to "capek", Lang.JA to "tsukareta", Lang.AR to "متعب",
+            Lang.ES to "cansado", Lang.FR to "fatigué", Lang.DE to "müde",
+            Lang.KO to "피곤해요", Lang.ZH to "累了", Lang.JV to "kesel", Lang.SU to "cape"
+        ),
+        "hungry" to mapOf(
+            Lang.ID to "lapar", Lang.JA to "onaka suita", Lang.AR to "جائع",
+            Lang.ES to "hambre", Lang.FR to "faim", Lang.DE to "hungrig",
+            Lang.KO to "배고파요", Lang.ZH to "饿了", Lang.JV to "luwe", Lang.SU to "lapar"
+        ),
+        "nice" to mapOf(
+            Lang.ID to "bagus", Lang.JA to "suteki", Lang.AR to "جميل",
+            Lang.ES to "genial", Lang.FR to "super", Lang.DE to "schön",
+            Lang.KO to "멋져요", Lang.ZH to "不错", Lang.JV to "apik", Lang.SU to "alus"
+        ),
+        "cool" to mapOf(
+            Lang.ID to "keren", Lang.JA to "kakkoii", Lang.AR to "رائع",
+            Lang.ES to "genial", Lang.FR to "cool", Lang.DE to "cool",
+            Lang.KO to "멋있다", Lang.ZH to "酷", Lang.JV to "keren", Lang.SU to "keren"
+        ),
+        "fast" to mapOf(
+            Lang.ID to "cepat", Lang.JA to "hayai", Lang.AR to "سريع",
+            Lang.ES to "rápido", Lang.FR to "rapide", Lang.DE to "schnell",
+            Lang.KO to "빨리", Lang.ZH to "快", Lang.JV to "cepet", Lang.SU to "gancang"
+        ),
+        "slow" to mapOf(
+            Lang.ID to "lambat", Lang.JA to "osoi", Lang.AR to "بطيء",
+            Lang.ES to "lento", Lang.FR to "lent", Lang.DE to "langsam",
+            Lang.KO to "천천히", Lang.ZH to "慢", Lang.JV to "alon", Lang.SU to "laun"
+        ),
+        "beautiful" to mapOf(
+            Lang.ID to "cantik", Lang.JA to "kirei", Lang.AR to "جميلة",
+            Lang.ES to "hermosa", Lang.FR to "belle", Lang.DE to "schön",
+            Lang.KO to "예쁘다", Lang.ZH to "漂亮", Lang.JV to "ayu", Lang.SU to "geulis"
+        ),
+        "come" to mapOf(
+            Lang.ID to "datang", Lang.JA to "kuru", Lang.AR to "تعال",
+            Lang.ES to "venir", Lang.FR to "venir", Lang.DE to "kommen",
+            Lang.KO to "오다", Lang.ZH to "来", Lang.JV to "teko", Lang.SU to "dongkap"
+        ),
+        "see" to mapOf(
+            Lang.ID to "lihat", Lang.JA to "miru", Lang.AR to "انظر",
+            Lang.ES to "ver", Lang.FR to "voir", Lang.DE to "sehen",
+            Lang.KO to "보다", Lang.ZH to "看", Lang.JV to "ndelok", Lang.SU to "ningali"
+        ),
+        "read" to mapOf(
+            Lang.ID to "baca", Lang.JA to "yomu", Lang.AR to "اقرأ",
+            Lang.ES to "leer", Lang.FR to "lire", Lang.DE to "lesen",
+            Lang.KO to "읽다", Lang.ZH to "读", Lang.JV to "moco", Lang.SU to "maca"
+        ),
+        "write" to mapOf(
+            Lang.ID to "tulis", Lang.JA to "kaku", Lang.AR to "اكتب",
+            Lang.ES to "escribir", Lang.FR to "écrire", Lang.DE to "schreiben",
+            Lang.KO to "쓰다", Lang.ZH to "写", Lang.JV to "nulis", Lang.SU to "nulis"
+        ),
+        "buy" to mapOf(
+            Lang.ID to "beli", Lang.JA to "kau", Lang.AR to "اشتري",
+            Lang.ES to "comprar", Lang.FR to "acheter", Lang.DE to "kaufen",
+            Lang.KO to "사다", Lang.ZH to "买", Lang.JV to "tuku", Lang.SU to "meuli"
+        ),
+        "and" to mapOf(
+            Lang.ID to "dan", Lang.JA to "to", Lang.AR to "و",
+            Lang.ES to "y", Lang.FR to "et", Lang.DE to "und",
+            Lang.KO to "그리고", Lang.ZH to "和", Lang.JV to "lan", Lang.SU to "sareng"
+        ),
+        "or" to mapOf(
+            Lang.ID to "atau", Lang.JA to "matawa", Lang.AR to "أو",
+            Lang.ES to "o", Lang.FR to "ou", Lang.DE to "oder",
+            Lang.KO to "또는", Lang.ZH to "或", Lang.JV to "utawa", Lang.SU to "atanapi"
+        ),
+        "but" to mapOf(
+            Lang.ID to "tapi", Lang.JA to "demo", Lang.AR to "لكن",
+            Lang.ES to "pero", Lang.FR to "mais", Lang.DE to "aber",
+            Lang.KO to "하지만", Lang.ZH to "但是", Lang.JV to "nanging", Lang.SU to "tapi"
+        ),
+        "because" to mapOf(
+            Lang.ID to "karena", Lang.JA to "nazena", Lang.AR to "لأن",
+            Lang.ES to "porque", Lang.FR to "parce que", Lang.DE to "weil",
+            Lang.KO to "왜냐하면", Lang.ZH to "因为", Lang.JV to "amarga", Lang.SU to "sabab"
         )
     )
 

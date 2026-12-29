@@ -14,14 +14,20 @@
     <string name="pref_height_title">Keyboard height</string>
     <string name="pref_height_value">%1$d%%</string>
     <string name="pref_font_size_title">Key font size</string>
+    <string name="pref_topbar_size_title">Top bar icon size</string>
     <string name="pref_number_row_title">Show number row (1–0)</string>
     <string name="pref_number_row_summary">Add a dedicated digit row above QWERTY.</string>
     <string name="pref_space_glide_title">Spacebar cursor gesture</string>
     <string name="pref_space_glide_summary">Slide left/right on Spacebar to move the cursor.</string>
     <string name="pref_key_preview_title">Key press popup</string>
     <string name="pref_key_preview_summary">Show floating preview &amp; long-press unique symbols.</string>
+    <string name="pref_sound_title">Key click sound</string>
+    <string name="pref_sound_summary">Play audio feedback when pressing keys.</string>
+    <string name="pref_sound_style_title">Click sound style</string>
+    <string name="pref_sound_volume_title">Sound volume</string>
     <string name="pref_haptic_title">Key vibration (haptic)</string>
     <string name="pref_haptic_summary">Subtle vibration feedback when pressing keys.</string>
+    <string name="pref_vib_strength_title">Vibration strength</string>
     <string name="pref_wallpaper_title">Keyboard wallpaper</string>
     <string name="pref_wallpaper_pick">Choose Photo</string>
     <string name="pref_wallpaper_clear">Clear Photo</string>
@@ -29,12 +35,6 @@
     <string name="pref_wallpaper_crop_title">Wallpaper crop-to-fill</string>
     <string name="pref_wallpaper_crop_summary">Scale image to fill keyboard cleanly (off = fit center).</string>
     <string name="pref_resize_preview_btn">Test Resize in Preview</string>
-    <string name="pref_addon_corner_title">Key corner radius</string>
-    <string name="pref_addon_border_title">Key border outline</string>
-    <string name="pref_addon_border_summary">Draw a crisp subtle border around each keycap.</string>
-    <string name="pref_addon_snippet_hint">Add custom snippet or kaomoji…</string>
-    <string name="pref_addon_snippet_add">Add Add-on</string>
-    <string name="pref_addon_snippet_reset">Reset</string>
     <string name="onboarding_title">Initial Setup Required</string>
     <string name="onboarding_summary">Complete these 2 quick steps to start using KEYBOard across your apps:</string>
     <string name="status_connected">Physical keyboard: Connected</string>

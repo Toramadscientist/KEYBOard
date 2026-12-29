@@ -167,6 +167,59 @@ object KeyboardIcons {
         canvas.drawLine(cx - 3.0f * d, cy + 7.0f * d, cx + 3.0f * d, cy + 7.0f * d, strokePaint)
     }
 
+    fun drawResize(canvas: Canvas, cx: Float, cy: Float, d: Float, color: Int) {
+        strokePaint.color = color
+        strokePaint.strokeWidth = 1.6f * d
+        canvas.drawLine(cx, cy - 6f * d, cx, cy + 6f * d, strokePaint)
+        canvas.drawLine(cx, cy - 6f * d, cx - 2.6f * d, cy - 3.4f * d, strokePaint)
+        canvas.drawLine(cx, cy - 6f * d, cx + 2.6f * d, cy - 3.4f * d, strokePaint)
+        canvas.drawLine(cx, cy + 6f * d, cx - 2.6f * d, cy + 3.4f * d, strokePaint)
+        canvas.drawLine(cx, cy + 6f * d, cx + 2.6f * d, cy + 3.4f * d, strokePaint)
+    }
+
+    fun drawMenuTileIcon(canvas: Canvas, id: String, cx: Float, cy: Float, d: Float, color: Int) {
+        when (id) {
+            "clipboard" -> drawClipboard(canvas, cx, cy, d, color)
+            "edit" -> drawEditCursor(canvas, cx, cy, d, color)
+            "translate" -> drawTranslate(canvas, cx, cy, d, color)
+            "voice" -> drawMic(canvas, cx, cy, d, color)
+            "resize" -> drawResize(canvas, cx, cy, d, color)
+            "settings" -> drawGear(canvas, cx, cy, d, color)
+            "lang" -> drawTranslate(canvas, cx, cy, d, color)
+            "numpad", "numrow" -> {
+                strokePaint.color = color
+                strokePaint.strokeWidth = 1.5f * d
+                rect.set(cx - 7f * d, cy - 5.5f * d, cx + 7f * d, cy + 5.5f * d)
+                canvas.drawRoundRect(rect, 2f * d, 2f * d, strokePaint)
+                canvas.drawLine(cx - 2.5f * d, cy - 2f * d, cx - 2.5f * d, cy + 2.5f * d, strokePaint)
+                canvas.drawLine(cx + 2.5f * d, cy - 2f * d, cx + 2.5f * d, cy + 2.5f * d, strokePaint)
+            }
+            "sound" -> {
+                strokePaint.color = color
+                strokePaint.strokeWidth = 1.6f * d
+                path.reset()
+                path.moveTo(cx - 5f * d, cy - 2f * d)
+                path.lineTo(cx - 2f * d, cy - 2f * d)
+                path.lineTo(cx + 2f * d, cy - 5.5f * d)
+                path.lineTo(cx + 2f * d, cy + 5.5f * d)
+                path.lineTo(cx - 2f * d, cy + 2f * d)
+                path.lineTo(cx - 5f * d, cy + 2f * d)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                rect.set(cx + 2.5f * d, cy - 3.5f * d, cx + 6.5f * d, cy + 3.5f * d)
+                canvas.drawArc(rect, -55f, 110f, false, strokePaint)
+            }
+            "onehand", "glide" -> {
+                strokePaint.color = color
+                strokePaint.strokeWidth = 1.6f * d
+                rect.set(cx - 6f * d, cy - 5f * d, cx + 6f * d, cy + 5f * d)
+                canvas.drawRoundRect(rect, 2f * d, 2f * d, strokePaint)
+                canvas.drawLine(cx - 3f * d, cy + 2.5f * d, cx + 3f * d, cy + 2.5f * d, strokePaint)
+            }
+            else -> drawGear(canvas, cx, cy, d, color)
+        }
+    }
+
     fun drawEmojiCategoryIcon(canvas: Canvas, cat: EmojiData.Category, cx: Float, cy: Float, d: Float, color: Int) {
         strokePaint.color = color
         strokePaint.strokeWidth = 1.5f * d
