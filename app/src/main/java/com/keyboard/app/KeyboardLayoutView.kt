@@ -2244,8 +2244,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         computeMenuBounds(width.toFloat(), height.toFloat())
         menuSlideAnimator?.cancel()
         menuSlideAnimator = android.animation.ValueAnimator.ofFloat(fromOffsetX, 0f).apply {
-            duration = 220L
-            interpolator = android.view.animation.DecelerateInterpolator()
+            duration = 280L
+            interpolator = android.view.animation.DecelerateInterpolator(1.8f)
             addUpdateListener { anim ->
                 menuSlideOffsetX = anim.animatedValue as Float
                 invalidate()
@@ -2259,10 +2259,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             val dx = x - menuDragStartX
             menuIsSwiping = false
             pressedMenuIndex = -1
-            if (abs(dx) > 48f * density) {
+            val threshold = width * 0.16f
+            if (abs(dx) > threshold) {
                 val next = if (dx < 0f) menuPage + 1 else menuPage - 1
                 if (next in 0 until menuPageCount) {
-                    val startFrom = if (dx < 0f) width * 0.35f else -width * 0.35f
+                    val startFrom = if (dx < 0f) width * 0.42f else -width * 0.42f
                     animateMenuPageTo(next, startFrom)
                 } else {
                     animateMenuPageTo(menuPage, menuSlideOffsetX)
@@ -2594,25 +2595,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (mode == KeyboardMode.MENU && menuPageCount > 1) {
-                    val dx = event.getX(0) - menuDragStartX
-                    if (abs(dx) > 18f * density) {
-                        menuIsSwiping = true
-                        pressedMenuIndex = -1
-                        menuSlideOffsetX = dx * 0.45f
-                        invalidate()
-                    }
-                    return true
-                }
                 if (resizePressedBtn == 1 && !resetBtnRect.contains(event.x, event.y)) {
                     resizePressedBtn = 0; invalidate()
                 } else if (resizePressedBtn == 2 && !doneBtnRect.contains(event.x, event.y)) {
                     resizePressedBtn = 0; invalidate()
                 }
 
-                // Throttle IME window requestLayout to >= 32ms & >= 1.5% step to prevent WindowManager jumping
+                // Smoothly throttle IME window requestLayout (~45ms + exponential smoothing) to avoid jumps
                 val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastResizeLayoutMs < 32L) return true
+                if (now - lastResizeLayoutMs < 45L) return true
 
                 val dy = event.rawY - dragStartY
                 val dx = event.rawX - dragStartX
@@ -2621,18 +2612,20 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     DragTarget.TOP_HANDLE -> {
                         val targetScale = (dragStartScale - dy / baseTotalHeightPx)
                             .coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
-                        if (abs(targetScale - heightScale) >= 0.015f) {
+                        val smoothed = heightScale + (targetScale - heightScale) * 0.45f
+                        if (abs(smoothed - heightScale) >= 0.008f) {
                             lastResizeLayoutMs = now
-                            heightScale = targetScale
+                            heightScale = smoothed
                         }
                     }
                     DragTarget.BOTTOM_HANDLE,
                     DragTarget.CENTER_HANDLE -> {
                         val targetDp = (dragStartBottomDp - dy / density)
                             .coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
-                        if (abs(targetDp - bottomOffsetDp) >= 2.0f) {
+                        val smoothed = bottomOffsetDp + (targetDp - bottomOffsetDp) * 0.45f
+                        if (abs(smoothed - bottomOffsetDp) >= 1.0f) {
                             lastResizeLayoutMs = now
-                            bottomOffsetDp = targetDp
+                            bottomOffsetDp = smoothed
                         }
                     }
                     DragTarget.LEFT_HANDLE -> {
