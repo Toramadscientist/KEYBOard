@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="kb_background">#1C1615</color>
-    <color name="kb_key_bg">#3B3332</color>
-    <color name="kb_key_special_bg">#5B4240</color>
-    <color name="kb_key_pressed_bg">#725451</color>
-    <color name="kb_key_active_bg">#8C625E</color>
-    <color name="kb_key_enter_bg">#5B4240</color>
-    <color name="kb_key_text">#F5ECEB</color>
-    <color name="kb_key_hint_text">#C8BCB9</color>
-    <color name="kb_key_active_text">#FFFFFF</color>
-    <color name="kb_resize_accent">#C8948E</color>
-    <color name="kb_resize_overlay">#BB1C1615</color>
-    <color name="kb_resize_btn_bg">#5B4240</color>
-    <color name="kb_resize_btn_text">#F5ECEB</color>
+    <color name="kb_background">#121212</color>
+    <color name="kb_key_bg">#2A2A2D</color>
+    <color name="kb_key_special_bg">#1E1E21</color>
+    <color name="kb_key_pressed_bg">#424247</color>
+    <color name="kb_key_active_bg">#8AB4F8</color>
+    <color name="kb_key_enter_bg">#1E1E21</color>
+    <color name="kb_key_text">#F1F3F4</color>
+    <color name="kb_key_hint_text">#9AA0A6</color>
+    <color name="kb_key_active_text">#121212</color>
+    <color name="kb_resize_accent">#8AB4F8</color>
+    <color name="kb_resize_overlay">#BB121212</color>
+    <color name="kb_resize_btn_bg">#2A2A2D</color>
+    <color name="kb_resize_btn_text">#F1F3F4</color>
 </resources>
