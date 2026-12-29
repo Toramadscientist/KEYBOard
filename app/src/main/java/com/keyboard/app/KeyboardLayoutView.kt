@@ -281,26 +281,72 @@ class KeyboardLayoutView @JvmOverloads constructor(
         // Smileys & Emotions
         "😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃",
         "😉","😊","😇","🥰","😍","🤩","😘","😗","😚","😙",
-        "😋","😛","😜","🤪","😝","🤑","🤗","🤭","🤫","🤔",
-        "🫡","🤐","🤨","😐","😑","😶","😏","😒","🙄","😬",
-        "😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮",
-        "🥵","🥶","🥴","😵","🤯","🤠","🥳","🥸","😎","🤓",
-        "😕","😟","🙁","😮","😯","😲","😳","🥺","🥹","😦",
-        "😨","😰","😥","😢","😭","😱","😖","😣","😞","😓",
-        "😩","😫","🥱","😤","😡","😠","🤬","💀","💩","🤡",
+        "🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🤫",
+        "🤔","🫡","🤐","🤨","😐","😑","😶","🫠","😏","😒",
+        "🙄","😬","🤥","😌","😔","😪","🤤","😴","😷","🤒",
+        "🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","🤯","🤠",
+        "🥳","🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️",
+        "😮","😯","😲","😳","🥺","🥹","😦","😧","😨","😰",
+        "😥","😢","😭","😱","😖","😣","😞","😓","😩","😫",
+        "🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩",
+        "🤡","👹","👺","👻","👽","👾","🤖","😺","😸","😹",
+        "😻","😼","😽","🙀","😿","😾","🙈","🙉","🙊","💋",
         // Gestures & People
-        "👍","👎","👌","🤌","🤏","✌️","🤞","🤟","🤘","🤙",
-        "👈","👉","👆","👇","☝️","✋","🤚","👋","👏","🙌",
-        "🫶","🤝","🙏","✍️","💪","🦾","👀","🧠","🫀","🫂",
+        "👍","👎","👌","🤌","🤏","✌️","🤞","🫰","🤟","🤘",
+        "🤙","👈","👉","👆","👇","☝️","✋","🤚","🖐️","🖖",
+        "👋","👏","🙌","🫶","👐","🤲","🤝","🙏","✍️","💅",
+        "🤳","💪","🦾","🦵","🦶","👂","🦻","👃","👀","👁️",
+        "👅","👄","🫦","🧠","🫀","🫁","🦴","🦷","🫂","👶",
+        "🧒","👦","👧","🧑","👨","👩","🧓","👴","👵","🙋",
+        "🙇","🤷","🤦","💃","🕺","🏃","🚶","🧘","🛌","🧑‍💻",
         // Hearts & Symbols
-        "❤️","🧡","💛","💚","💙","💜","🖤","🤍","💔","❤️‍🔥",
-        "💕","💞","💓","💗","💖","💘","✨","⭐","🌟","💫",
-        "🔥","💯","⚡","💥","🎉","🎊","🎈","🎁","🏆","🥇",
-        // Food, Nature & Objects
-        "☕","🍵","🍕","🍔","🍟","🍜","🍣","🍩","🍰","🍫",
-        "🌞","🌙","🌈","☁️","🌧️","❄️","🌸","🌹","🍀","🌴",
-        "🐶","🐱","🐼","🦊","🦁","🐸","🐧","🦋","🐝","🚀",
-        "💡","📌","📎","🔒","🔑","📱","💻","⌨️","🎧","🎮"
+        "❤️","🧡","💛","💚","💙","💜","🤎","🖤","🤍","💔",
+        "❤️‍🔥","❤️‍🩹","❣️","💕","💞","💓","💗","💖","💘","💝",
+        "💟","☮️","✝️","☪️","🕉️","☯️","✨","⭐","🌟","💫",
+        "⚡","☄️","💥","🔥","💯","💢","💦","💨","🕳️","💬",
+        "🗯️","💭","💤","🎉","🎊","🎈","🎁","🎀","🎂","🎇",
+        "🎆","🏆","🥇","🥈","🥉","🏅","🎖️","👑","💎","🔔",
+        "🔕","🎵","🎶","🎤","🎧","🎸","🎹","🥁","🎬","🎨",
+        // Sports & Activities
+        "⚽","🏀","🏈","⚾","🥎","🎾","🏐","🏉","🥏","🎱",
+        "🏓","🏸","🏒","🥊","🥋","🎯","⛳","🏹","🎣","🏊",
+        "🚴","🧗","🎮","🕹️","🎲","🧩","♟️","🎭","🎪","🎫",
+        // Food & Drink
+        "🍎","🍏","🍐","🍊","🍋","🍌","🍉","🍇","🍓","🫐",
+        "🍈","🍒","🍑","🥭","🍍","🥥","🥝","🍅","🥑","🥦",
+        "🥕","🌽","🌶️","🥔","🍞","🥐","🥖","🧀","🥚","🍳",
+        "🥞","🧇","🥓","🥩","🍗","🍔","🍟","🍕","🌭","🥪",
+        "🌮","🌯","🍜","🍝","🍣","🍱","🥟","🍚","🍛","🍲",
+        "🥗","🍿","🧈","🍩","🍪","🍰","🧁","🥧","🍫","🍬",
+        "🍭","🍮","🍦","🍧","🍨","☕","🍵","🧃","🥤","🧋",
+        "🍺","🍻","🥂","🍷","🥃","🍸","🍹","🍾","🧊","🍴",
+        // Nature, Weather & Animals
+        "🌞","🌝","🌛","🌜","🌙","⭐","🌈","☀️","🌤️","⛅",
+        "🌥️","☁️","🌦️","🌧️","⛈️","🌩️","🌨️","❄️","☃️","🌬️",
+        "💨","🌪️","🌫️","🌊","💧","🌱","🌿","☘️","🍀","🎍",
+        "🎋","🍃","🍂","🍁","🌾","💐","🌷","🌹","🥀","🌺",
+        "🌸","🌼","🌻","🌵","🎄","🌲","🌳","🌴","🪵","🪴",
+        "🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼","🐻‍❄️","🐨",
+        "🐯","🦁","🐮","🐷","🐸","🐵","🐔","🐧","🐦","🐤",
+        "🦆","🦅","🦉","🦇","🐺","🐗","🐴","🦄","🐝","🪱",
+        "🐛","🦋","🐌","🐞","🐜","🦟","🦗","🕷️","🐢","🐍",
+        "🦎","🦖","🦕","🐙","🦑","🦐","🦀","🐡","🐠","🐟",
+        "🐬","🐳","🐋","🦈","🐊","🐘","🦒","🦘","🐃","🐎",
+        // Travel, Places & Objects
+        "🚗","🚕","🚙","🚌","🚎","🏎️","🚓","🚑","🚒","🚐",
+        "🚚","🚛","🚜","🛵","🚲","🛴","🚂","✈️","🛫","🛬",
+        "🚀","🛸","🚁","⛵","🚤","🛳️","🏠","🏡","🏢","🏣",
+        "🏥","🏦","🏨","🏪","🏫","🏬","🏭","🏰","🗼","🗽",
+        "⛺","🌅","🌄","🌃","🌆","🌇","🌉","🗺️","🧭","⏰",
+        "⏱️","⏲️","⏳","⌛","💡","🔦","🕯️","📱","📲","💻",
+        "⌨️","🖥️","🖨️","🖱️","🔋","🔌","📡","📷","📸","📹",
+        "🎥","📺","📻","☎️","📞","🔒","🔓","🔑","🗝️","🔨",
+        "🪓","🛠️","⚙️","🔧","🔩","🧲","🪜","💊","🩹","🩺",
+        "📌","📍","📎","🖇️","✂️","✏️","✒️","🖊️","📝","📖",
+        "📚","📓","📂","📁","📅","📊","📈","📉","💰","💳",
+        "💵","🪙","✅","☑️","✔️","❌","❎","➕","➖","➗",
+        "✖️","♾️","⚠️","🚫","❓","❔","❕","❗","‼️","⁉️",
+        "🔴","🟠","🟡","🟢","🔵","🟣","🟤","⚫","⚪","🏁"
     )
 
     private var emojiScrollY = 0f
@@ -1000,7 +1046,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun handleResizeTouch(event: MotionEvent): Boolean {
-        val touchSlop = 32f * density
+        val touchSlop = 40f * density
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val baseRowHeightDp = if (isLandscape) 52f else 66f
+        val baseTotalHeightPx = 4f * baseRowHeightDp * density
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (resetBtnRect.contains(event.x, event.y)) {
@@ -1010,6 +1060,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 }
                 if (doneBtnRect.contains(event.x, event.y)) {
                     isResizeMode = false
+                    dragTarget = DragTarget.NONE
                     listener?.onResizeFinished(heightScale, bottomOffsetDp)
                     invalidate()
                     return true
@@ -1032,12 +1083,21 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 val dy = event.rawY - dragStartY
                 when (dragTarget) {
                     DragTarget.TOP_HANDLE -> {
-                        val deltaScale = -dy / (220f * density)
-                        heightScale = dragStartScale + deltaScale
+                        // 1:1 finger tracking relative to base keyboard height with gentle damping
+                        val targetScale = (dragStartScale - dy / baseTotalHeightPx)
+                            .coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+                        val smoothed = heightScale + (targetScale - heightScale) * 0.65f
+                        if (abs(smoothed - heightScale) >= 0.002f) {
+                            heightScale = smoothed
+                        }
                     }
                     DragTarget.BOTTOM_HANDLE -> {
-                        val deltaDp = -dy / density
-                        bottomOffsetDp = dragStartBottomDp + deltaDp
+                        val targetDp = (dragStartBottomDp - dy / density)
+                            .coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
+                        val smoothed = bottomOffsetDp + (targetDp - bottomOffsetDp) * 0.65f
+                        if (abs(smoothed - bottomOffsetDp) >= 0.25f) {
+                            bottomOffsetDp = smoothed
+                        }
                     }
                     DragTarget.NONE -> {}
                 }
@@ -1045,6 +1105,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP,
             MotionEvent.ACTION_CANCEL -> {
+                // Snap cleanly to final finger position on release
+                val dy = event.rawY - dragStartY
+                if (dragTarget == DragTarget.TOP_HANDLE) {
+                    heightScale = (dragStartScale - dy / baseTotalHeightPx)
+                        .coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+                } else if (dragTarget == DragTarget.BOTTOM_HANDLE) {
+                    bottomOffsetDp = (dragStartBottomDp - dy / density)
+                        .coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
+                }
                 dragTarget = DragTarget.NONE
                 return true
             }
