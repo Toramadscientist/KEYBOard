@@ -43,7 +43,7 @@ app/src/main/
 ## Build
 
 ### GitHub Actions (Recommended)
-Every push to `main` automatically builds a debug APK via `.github/workflows/build.yml`. Download it from the **Actions** tab → latest run → **Artifacts** (`minimal-tablet-keyboard-debug-apk`).
+Every push to `main` automatically builds a debug APK via `.github/workflows/build.yml`. Download it from the **Actions** tab → latest run → **Artifacts** (`KEYBOard-debug-apk`).
 
 ### Local Build
 ```bash

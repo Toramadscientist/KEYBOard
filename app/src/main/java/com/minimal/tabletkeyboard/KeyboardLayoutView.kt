@@ -143,7 +143,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val sidePaddingPx = 5f * density
     private val topBarHeightPx = 38f * density
     private val topPaddingPx = topBarHeightPx + 6f * density
-    private val baseBottomPaddingPx = 24f * density
+    private val baseBottomPaddingPx = 30f * density
     private val borderCornerPx = 24f * density
     private val borderStrokePx = 2.5f * density
 
