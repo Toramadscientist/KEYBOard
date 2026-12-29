@@ -277,37 +277,52 @@ class KeyboardLayoutView @JvmOverloads constructor(
         )
     )
 
-    private val emojiRows: List<List<KeySpec>> = listOf(
-        listOf(
-            KeySpec("😀", "😀"), KeySpec("😂", "😂"), KeySpec("🥹", "🥹"),
-            KeySpec("😊", "😊"), KeySpec("😍", "😍"), KeySpec("😘", "😘"),
-            KeySpec("😎", "😎"), KeySpec("🤔", "🤔"), KeySpec("😅", "😅"),
-            KeySpec("😭", "😭")
-        ),
-        listOf(
-            KeySpec("👍", "👍"), KeySpec("👎", "👎"), KeySpec("🙏", "🙏"),
-            KeySpec("👏", "👏"), KeySpec("🔥", "🔥"), KeySpec("❤️", "❤️"),
-            KeySpec("💯", "💯"), KeySpec("🎉", "🎉"), KeySpec("✨", "✨"),
-            KeySpec("🚀", "🚀")
-        ),
-        listOf(
-            KeySpec("😴", "😴"), KeySpec("🤯", "🤯"), KeySpec("🥳", "🥳"),
-            KeySpec("😡", "😡"), KeySpec("🤝", "🤝"), KeySpec("💪", "💪"),
-            KeySpec("🫡", "🫡"), KeySpec("🫶", "🫶"), KeySpec("⭐", "⭐"),
-            KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.4f, isSpecial = true, repeatable = true)
-        ),
-        listOf(
-            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.8f, isSpecial = true, isPill = true),
-            KeySpec(" ", " ", action = KeyAction.SPACE, weight = 5.0f),
-            KeySpec("↵", action = KeyAction.ENTER, weight = 1.8f, isSpecial = true, isPill = true)
-        )
+    private val emojiList: List<String> = listOf(
+        // Smileys & Emotions
+        "😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃",
+        "😉","😊","😇","🥰","😍","🤩","😘","😗","😚","😙",
+        "😋","😛","😜","🤪","😝","🤑","🤗","🤭","🤫","🤔",
+        "🫡","🤐","🤨","😐","😑","😶","😏","😒","🙄","😬",
+        "😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮",
+        "🥵","🥶","🥴","😵","🤯","🤠","🥳","🥸","😎","🤓",
+        "😕","😟","🙁","😮","😯","😲","😳","🥺","🥹","😦",
+        "😨","😰","😥","😢","😭","😱","😖","😣","😞","😓",
+        "😩","😫","🥱","😤","😡","😠","🤬","💀","💩","🤡",
+        // Gestures & People
+        "👍","👎","👌","🤌","🤏","✌️","🤞","🤟","🤘","🤙",
+        "👈","👉","👆","👇","☝️","✋","🤚","👋","👏","🙌",
+        "🫶","🤝","🙏","✍️","💪","🦾","👀","🧠","🫀","🫂",
+        // Hearts & Symbols
+        "❤️","🧡","💛","💚","💙","💜","🖤","🤍","💔","❤️‍🔥",
+        "💕","💞","💓","💗","💖","💘","✨","⭐","🌟","💫",
+        "🔥","💯","⚡","💥","🎉","🎊","🎈","🎁","🏆","🥇",
+        // Food, Nature & Objects
+        "☕","🍵","🍕","🍔","🍟","🍜","🍣","🍩","🍰","🍫",
+        "🌞","🌙","🌈","☁️","🌧️","❄️","🌸","🌹","🍀","🌴",
+        "🐶","🐱","🐼","🦊","🦁","🐸","🐧","🦋","🐝","🚀",
+        "💡","📌","📎","🔒","🔑","📱","💻","⌨️","🎧","🎮"
     )
+
+    private var emojiScrollY = 0f
+    private var emojiMaxScrollY = 0f
+    private var emojiDragStartY = 0f
+    private var emojiDragStartScroll = 0f
+    private var emojiIsScrolling = false
+    private val emojiBackRect = RectF()
+    private val emojiDelRect = RectF()
+    private val emojiAreaRect = RectF()
+
+    private val vectorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
 
     private fun currentRows(): List<List<KeySpec>> = when (mode) {
         KeyboardMode.ALPHA -> alphaRows
         KeyboardMode.SYMBOLS_1 -> symbols1Rows
         KeyboardMode.SYMBOLS_2 -> symbols2Rows
-        KeyboardMode.EMOJI -> emojiRows
+        KeyboardMode.EMOJI -> alphaRows
         KeyboardMode.CLIPBOARD -> alphaRows
     }
 
@@ -419,9 +434,27 @@ class KeyboardLayoutView @JvmOverloads constructor(
         computeBoundsFor(alphaRows, w, h)
         computeBoundsFor(symbols1Rows, w, h)
         computeBoundsFor(symbols2Rows, w, h)
-        computeBoundsFor(emojiRows, w, h)
+        computeEmojiBounds(w, h)
         computeClipboardBounds(w, h)
         computeResizeBounds(w, h)
+    }
+
+    private fun computeEmojiBounds(totalWidth: Float, totalHeight: Float) {
+        val pad = 10f * density
+        val bottomPad = baseBottomPaddingPx + bottomOffsetDp * density
+        val footerH = 40f * density
+        val footerTop = totalHeight - bottomPad - footerH
+        val btnW = 92f * density
+        emojiBackRect.set(pad, footerTop, pad + btnW, footerTop + footerH)
+        emojiDelRect.set(totalWidth - pad - btnW, footerTop, totalWidth - pad, footerTop + footerH)
+        emojiAreaRect.set(pad, topPaddingPx, totalWidth - pad, footerTop - 6f * density)
+
+        val cols = 10
+        val cellSize = emojiAreaRect.width() / cols
+        val rows = (emojiList.size + cols - 1) / cols
+        val contentH = rows * cellSize
+        emojiMaxScrollY = (contentH - emojiAreaRect.height()).coerceAtLeast(0f)
+        emojiScrollY = emojiScrollY.coerceIn(0f, emojiMaxScrollY)
     }
 
     private fun computeTopBarBounds() {
@@ -557,6 +590,14 @@ class KeyboardLayoutView @JvmOverloads constructor(
             return
         }
 
+        if (mode == KeyboardMode.EMOJI) {
+            drawEmojiPanel(canvas, activeSpecialColor)
+            if (isResizeMode) {
+                drawResizeOverlay(canvas, activeSpecialColor)
+            }
+            return
+        }
+
         val shiftActive = isEffectiveShiftActive() && mode == KeyboardMode.ALPHA
 
         for (row in currentRows()) {
@@ -622,11 +663,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
         bgPaint.color = if (mode == KeyboardMode.CLIPBOARD) activeColor else specialColor
         canvas.drawRoundRect(clipboardBtnRect, gearR, gearR, bgPaint)
-        canvas.drawText("📋", clipboardBtnRect.centerX(), clipboardBtnRect.centerY() + baseline, textPaint)
+        drawClipboardVector(canvas, clipboardBtnRect.centerX(), clipboardBtnRect.centerY())
 
         bgPaint.color = if (mode == KeyboardMode.EMOJI) activeColor else specialColor
         canvas.drawRoundRect(emojiBtnRect, gearR, gearR, bgPaint)
-        canvas.drawText("😊", emojiBtnRect.centerX(), emojiBtnRect.centerY() + baseline, textPaint)
+        drawEmojiVector(canvas, emojiBtnRect.centerX(), emojiBtnRect.centerY())
 
         if (isToolbarExpanded) {
             textPaint.textSize = barTextSizePx
@@ -640,6 +681,65 @@ class KeyboardLayoutView @JvmOverloads constructor(
             canvas.drawRoundRect(toolbarPrefsBtnRect, gearR, gearR, bgPaint)
             canvas.drawText("Preferences", toolbarPrefsBtnRect.centerX(), toolbarPrefsBtnRect.centerY() + barBaseline, textPaint)
         }
+    }
+
+    private fun drawClipboardVector(canvas: Canvas, cx: Float, cy: Float) {
+        vectorPaint.color = colorText
+        vectorPaint.strokeWidth = 1.6f * density
+        val w = 11f * density
+        val h = 13.5f * density
+        val body = RectF(cx - w / 2f, cy - h / 2f + 1f * density, cx + w / 2f, cy + h / 2f + 1f * density)
+        canvas.drawRoundRect(body, 2f * density, 2f * density, vectorPaint)
+        val clipW = 5.5f * density
+        val clip = RectF(cx - clipW / 2f, body.top - 2.2f * density, cx + clipW / 2f, body.top + 1.4f * density)
+        canvas.drawRoundRect(clip, 1.2f * density, 1.2f * density, vectorPaint)
+        val linePad = 2.6f * density
+        canvas.drawLine(body.left + linePad, cy + 0.5f * density, body.right - linePad, cy + 0.5f * density, vectorPaint)
+        canvas.drawLine(body.left + linePad, cy + 3.8f * density, body.right - linePad, cy + 3.8f * density, vectorPaint)
+    }
+
+    private fun drawEmojiVector(canvas: Canvas, cx: Float, cy: Float) {
+        vectorPaint.color = colorText
+        vectorPaint.strokeWidth = 1.6f * density
+        val r = 7.2f * density
+        canvas.drawCircle(cx, cy, r, vectorPaint)
+        val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colorText }
+        canvas.drawCircle(cx - 2.4f * density, cy - 1.6f * density, 1.0f * density, eyePaint)
+        canvas.drawCircle(cx + 2.4f * density, cy - 1.6f * density, 1.0f * density, eyePaint)
+        val smile = RectF(cx - 3.6f * density, cy - 2.2f * density, cx + 3.6f * density, cy + 3.8f * density)
+        canvas.drawArc(smile, 20f, 140f, false, vectorPaint)
+    }
+
+    private fun drawEmojiPanel(canvas: Canvas, specialColor: Int) {
+        val cols = 10
+        val cellSize = emojiAreaRect.width() / cols
+        textPaint.textSize = (cellSize * 0.56f).coerceIn(18f * scaledDensity, 28f * scaledDensity)
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+
+        canvas.save()
+        canvas.clipRect(emojiAreaRect)
+        for (i in emojiList.indices) {
+            val col = i % cols
+            val row = i / cols
+            val cy = emojiAreaRect.top + row * cellSize + cellSize / 2f - emojiScrollY
+            if (cy + cellSize < emojiAreaRect.top || cy - cellSize > emojiAreaRect.bottom) continue
+            val cx = emojiAreaRect.left + col * cellSize + cellSize / 2f
+            canvas.drawText(emojiList[i], cx, cy + baseline, textPaint)
+        }
+        canvas.restore()
+
+        val btnR = emojiBackRect.height() / 2f
+        bgPaint.color = specialColor
+        textPaint.color = colorText
+        textPaint.textSize = barTextSizePx
+        val bfm = textPaint.fontMetrics
+        val bbase = -(bfm.ascent + bfm.descent) / 2f
+        canvas.drawRoundRect(emojiBackRect, btnR, btnR, bgPaint)
+        canvas.drawText("ABC", emojiBackRect.centerX(), emojiBackRect.centerY() + bbase, textPaint)
+
+        canvas.drawRoundRect(emojiDelRect, btnR, btnR, bgPaint)
+        canvas.drawText("⌫", emojiDelRect.centerX(), emojiDelRect.centerY() + bbase, textPaint)
     }
 
     private fun drawClipboardPanel(canvas: Canvas, keyColor: Int, specialColor: Int) {
@@ -762,6 +862,25 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     return true
                 }
 
+                // Handle scrollable emoji panel taps
+                if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.EMOJI) {
+                    if (emojiBackRect.contains(x, y)) {
+                        mode = KeyboardMode.ALPHA
+                        invalidate()
+                        return true
+                    }
+                    if (emojiDelRect.contains(x, y)) {
+                        listener?.onDelete()
+                        return true
+                    }
+                    if (emojiAreaRect.contains(x, y)) {
+                        emojiDragStartY = y
+                        emojiDragStartScroll = emojiScrollY
+                        emojiIsScrolling = false
+                    }
+                    return true
+                }
+
                 // Handle clipboard panel taps
                 if (action == MotionEvent.ACTION_DOWN && mode == KeyboardMode.CLIPBOARD) {
                     if (clipboardBackRect.contains(x, y)) {
@@ -809,6 +928,15 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (mode == KeyboardMode.EMOJI && emojiAreaRect.contains(event.getX(0), emojiDragStartY)) {
+                    val dy = emojiDragStartY - event.getY(0)
+                    if (abs(dy) > 8f * density) {
+                        emojiIsScrolling = true
+                        emojiScrollY = (emojiDragStartScroll + dy).coerceIn(0f, emojiMaxScrollY)
+                        invalidate()
+                    }
+                    return true
+                }
                 var changed = false
                 for (i in 0 until event.pointerCount) {
                     val pointerId = event.getPointerId(i)
@@ -828,6 +956,23 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
             MotionEvent.ACTION_POINTER_UP,
             MotionEvent.ACTION_UP -> {
+                if (mode == KeyboardMode.EMOJI && !emojiIsScrolling && action == MotionEvent.ACTION_UP) {
+                    val ux = event.getX(index)
+                    val uy = event.getY(index)
+                    if (emojiAreaRect.contains(ux, uy)) {
+                        val cols = 10
+                        val cellSize = emojiAreaRect.width() / cols
+                        val col = ((ux - emojiAreaRect.left) / cellSize).toInt().coerceIn(0, cols - 1)
+                        val row = ((uy - emojiAreaRect.top + emojiScrollY) / cellSize).toInt()
+                        val emojiIdx = row * cols + col
+                        if (emojiIdx in emojiList.indices) {
+                            listener?.onText(emojiList[emojiIdx])
+                        }
+                    }
+                    emojiIsScrolling = false
+                    return true
+                }
+                emojiIsScrolling = false
                 val pointerId = event.getPointerId(index)
                 val current = activePointers.get(pointerId)
                 val wasLongPressed = longPressTriggeredPointers.get(pointerId) == true
