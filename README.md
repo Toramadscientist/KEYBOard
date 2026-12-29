@@ -10,7 +10,7 @@ A lightweight, zero-bloat Android **Input Method Editor (IME)**
 - **Zero Bloat & Privacy-First**
   - Pure Android framework APIs — no external dependencies, no AndroidX/Material bloat.
   - Zero unnecessary permissions (`INTERNET`, `READ_CONTACTS`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE` are not requested).
-  - No emoji picker, GIFs, stickers, telemetry, or cloud AI auto-correct.
+  - GIFs, stickers, telemetry, or cloud AI auto-correct.
 - **Gboard-Like Minimalist UI**
   - Flat, rounded keys with subtle elevation shadows and a blue accent `ENTER` key.
   - Automatically follows system **Light / Dark Mode**.
