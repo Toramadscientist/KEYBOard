@@ -1082,19 +1082,20 @@ class KeyboardLayoutView @JvmOverloads constructor(
             Triple("resize", "Resize", false)
         )
 
-        val cols = 4
-        val rows = 3
-        val gap = 7f * density
+        val cols = 2
+        val rows = 6
+        val gapX = 10f * density
+        val gapY = 8f * density
         val gridTop = topPaddingPx + 4f * density
         val gridBottom = footerTop - 6f * density
-        val cellW = (totalWidth - pad * 2 - gap * (cols - 1)) / cols
-        val cellH = ((gridBottom - gridTop - gap * (rows - 1)) / rows).coerceAtLeast(36f * density)
+        val cellW = (totalWidth - pad * 2 - gapX * (cols - 1)) / cols
+        val cellH = ((gridBottom - gridTop - gapY * (rows - 1)) / rows).coerceAtLeast(32f * density)
 
         for (i in items.indices) {
             val r = i / cols
             val c = i % cols
-            val left = pad + c * (cellW + gap)
-            val top = gridTop + r * (cellH + gap)
+            val left = pad + c * (cellW + gapX)
+            val top = gridTop + r * (cellH + gapY)
             val (id, label, active) = items[i]
             menuTiles.add(MenuTile(id, label, active, RectF(left, top, left + cellW, top + cellH)))
         }
@@ -1616,29 +1617,49 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun drawMenuPanel(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
-        textPaint.textSize = 11f * scaledDensity
+        val labelPaint = Paint(textPaint).apply {
+            textAlign = Paint.Align.LEFT
+            textSize = 13.5f * scaledDensity
+        }
+        val chevronPaint = Paint(textPaint).apply {
+            textAlign = Paint.Align.RIGHT
+            textSize = 16f * scaledDensity
+        }
+        val labelFm = labelPaint.fontMetrics
+        val labelBase = -(labelFm.ascent + labelFm.descent) / 2f
+        val chevFm = chevronPaint.fontMetrics
+        val chevBase = -(chevFm.ascent + chevFm.descent) / 2f
+        val subPanelIds = setOf("clipboard", "edit", "numpad", "lang", "fn")
 
         for (i in menuTiles.indices) {
             val tile = menuTiles[i]
+            val pillR = tile.rect.height() / 2f
             bgPaint.color = when {
                 i == pressedMenuIndex -> colorPressed
                 tile.active -> activeColor
                 else -> keyColor
             }
-            canvas.drawRoundRect(tile.rect, cornerRadiusPx, cornerRadiusPx, bgPaint)
+            canvas.drawRoundRect(tile.rect, pillR, pillR, bgPaint)
             val contentColor = if (tile.active) colorActiveText else colorText
-            KeyboardIcons.drawMenuTileIcon(canvas, tile.id, tile.rect.centerX(), tile.rect.centerY() - 8f * density, density * 0.9f, contentColor)
-            textPaint.color = contentColor
-            canvas.drawText(tile.label, tile.rect.centerX(), tile.rect.bottom - 7f * density, textPaint)
+            val iconX = tile.rect.left + 22f * density
+            val cy = tile.rect.centerY()
+            KeyboardIcons.drawMenuTileIcon(canvas, tile.id, iconX, cy, density * 0.85f, contentColor)
+            labelPaint.color = contentColor
+            canvas.drawText(tile.label, tile.rect.left + 44f * density, cy + labelBase, labelPaint)
+            if (tile.id in subPanelIds) {
+                chevronPaint.color = contentColor
+                canvas.drawText("›", tile.rect.right - 16f * density, cy + chevBase, chevronPaint)
+            }
         }
 
+        val btnR = menuBackRect.height() / 2f
         bgPaint.color = specialColor
         textPaint.color = colorText
         textPaint.textSize = barTextSizePx
         val fm = textPaint.fontMetrics
         val baseline = -(fm.ascent + fm.descent) / 2f
-        canvas.drawRoundRect(menuBackRect, cornerRadiusPx, cornerRadiusPx, bgPaint)
-        canvas.drawText("ABC", menuBackRect.centerX(), menuBackRect.centerY() + baseline, textPaint)
+        canvas.drawRoundRect(menuBackRect, btnR, btnR, bgPaint)
+        canvas.drawText("✕", menuBackRect.centerX(), menuBackRect.centerY() + baseline, textPaint)
     }
 
     private fun drawLangMenuPanel(canvas: Canvas, keyColor: Int, specialColor: Int, activeColor: Int) {
