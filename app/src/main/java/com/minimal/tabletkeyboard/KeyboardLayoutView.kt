@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
@@ -20,9 +21,10 @@ import kotlin.math.abs
 /**
  * Lightweight native Canvas keyboard matching preview.jpg (4-row Gboard Material You style)
  * with:
- * - Full multitouch pointer tracking (fast typing & Shift+key chords)
+ * - Compact top bar with ⚙ gear menu (toggles ⇕ Resize and Preferences buttons)
+ * - Full multitouch pointer tracking & snappy response timings
  * - Direct on-keyboard interactive resize overlay matching resize.jpg
- * - Optional custom wallpaper photo background (stored in app filesDir, no storage permission)
+ * - Optional custom wallpaper photo with dynamic dominant-color tinting
  */
 class KeyboardLayoutView @JvmOverloads constructor(
     context: Context,
@@ -34,6 +36,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         fun onDelete()
         fun onKeyEvent(keyCode: Int)
         fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {}
+        fun onOpenSettings() {}
     }
 
     private enum class KeyboardMode {
@@ -41,7 +44,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private enum class KeyAction {
-        TEXT, SHIFT, BACKSPACE, ENTER, SPACE, KEY_EVENT, MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA, OPEN_RESIZE
+        TEXT, SHIFT, BACKSPACE, ENTER, SPACE, KEY_EVENT, MODE_SYMBOLS_1, MODE_SYMBOLS_2, MODE_ALPHA
     }
 
     private enum class DragTarget {
@@ -85,12 +88,18 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     private var mode = KeyboardMode.ALPHA
     private var isShifted = false
+    private var isToolbarExpanded = false
 
     // Multitouch: track each active pointer independently
     private val activePointers = SparseArray<KeySpec>()
     private val longPressTriggeredPointers = SparseArray<Boolean>()
     private val shiftPointers = HashSet<Int>()
     private var repeatPointerId = MotionEvent.INVALID_POINTER_ID
+
+    // Top bar hit areas
+    private val gearBtnRect = RectF()
+    private val toolbarResizeBtnRect = RectF()
+    private val toolbarPrefsBtnRect = RectF()
 
     // Resize overlay state (resize.jpg)
     private var isResizeMode = false
@@ -106,10 +115,16 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val doneBtnRect = RectF()
     private val centerIconRect = RectF()
 
-    // Custom wallpaper photo
+    // Custom wallpaper photo + dynamically extracted palette
     private var wallpaperBitmap: Bitmap? = null
     private val wallpaperDstRect = RectF()
     private var lastWallpaperModified: Long = -1L
+    private var hasDynamicPalette = false
+    private var dynKeyColor = 0
+    private var dynSpecialColor = 0
+    private var dynPressedColor = 0
+    private var dynActiveColor = 0
+    private var dynAccentColor = 0
 
     private val handler = Handler(Looper.getMainLooper())
     private var repeatRunnable: Runnable? = null
@@ -121,7 +136,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val keyGapY = 10f * density
     private val cornerRadiusPx = 10f * density
     private val sidePaddingPx = 8f * density
-    private val topPaddingPx = 10f * density
+    private val topBarHeightPx = 38f * density
+    private val topPaddingPx = topBarHeightPx + 6f * density
     private val baseBottomPaddingPx = 10f * density
     private val borderCornerPx = 24f * density
     private val borderStrokePx = 2.5f * density
@@ -143,6 +159,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val primaryTextSizePx = 21f * scaledDensity
     private val secondaryTextSizePx = 14.5f * scaledDensity
     private val spaceTextSizePx = 13.5f * scaledDensity
+    private val barTextSizePx = 13f * scaledDensity
 
     private val colorBg = context.getColor(R.color.kb_background)
     private val colorKey = context.getColor(R.color.kb_key_bg)
@@ -157,7 +174,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private val colorResizeBtnBg = context.getColor(R.color.kb_resize_btn_bg)
     private val colorResizeBtnText = context.getColor(R.color.kb_resize_btn_text)
 
-    // 4-row layout matching preview.jpg, with a direct compact resize button (⇕) in row 4
+    // Clean 4-row layout matching preview.jpg
     private val alphaRows: List<List<KeySpec>> = listOf(
         listOf(
             KeySpec("q", "q", hint = "1"), KeySpec("w", "w", hint = "2"),
@@ -179,12 +196,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.45f, isSpecial = true, isPill = true),
-            KeySpec(",", ",", weight = 0.85f, isSpecial = true),
-            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.1f),
-            KeySpec("⇕", action = KeyAction.OPEN_RESIZE, weight = 0.85f, isSpecial = true),
-            KeySpec(".", ".", weight = 0.85f, isSpecial = true),
-            KeySpec("↵", action = KeyAction.ENTER, weight = 1.45f, isSpecial = true, isPill = true)
+            KeySpec("?123", action = KeyAction.MODE_SYMBOLS_1, weight = 1.55f, isSpecial = true, isPill = true),
+            KeySpec(",", ",", weight = 0.95f, isSpecial = true),
+            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.6f),
+            KeySpec(".", ".", weight = 0.95f, isSpecial = true),
+            KeySpec("↵", action = KeyAction.ENTER, weight = 1.55f, isSpecial = true, isPill = true)
         )
     )
 
@@ -209,12 +225,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.45f, isSpecial = true, isPill = true),
-            KeySpec(",", ",", weight = 0.85f, isSpecial = true),
-            KeySpec("=  ~  %", " ", action = KeyAction.SPACE, weight = 4.1f),
-            KeySpec("⇕", action = KeyAction.OPEN_RESIZE, weight = 0.85f, isSpecial = true),
-            KeySpec(".", ".", weight = 0.85f, isSpecial = true),
-            KeySpec("↵", action = KeyAction.ENTER, weight = 1.45f, isSpecial = true, isPill = true)
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.55f, isSpecial = true, isPill = true),
+            KeySpec(",", ",", weight = 0.95f, isSpecial = true),
+            KeySpec("=  ~  %", " ", action = KeyAction.SPACE, weight = 4.6f),
+            KeySpec(".", ".", weight = 0.95f, isSpecial = true),
+            KeySpec("↵", action = KeyAction.ENTER, weight = 1.55f, isSpecial = true, isPill = true)
         )
     )
 
@@ -239,12 +254,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 1.45f, isSpecial = true, repeatable = true)
         ),
         listOf(
-            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.45f, isSpecial = true, isPill = true),
-            KeySpec("<", "<", weight = 0.85f, isSpecial = true),
-            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.1f),
-            KeySpec("⇕", action = KeyAction.OPEN_RESIZE, weight = 0.85f, isSpecial = true),
-            KeySpec(">", ">", weight = 0.85f, isSpecial = true),
-            KeySpec("↵", action = KeyAction.ENTER, weight = 1.45f, isSpecial = true, isPill = true)
+            KeySpec("ABC", action = KeyAction.MODE_ALPHA, weight = 1.55f, isSpecial = true, isPill = true),
+            KeySpec("<", "<", weight = 0.95f, isSpecial = true),
+            KeySpec("KEYBOard", " ", action = KeyAction.SPACE, weight = 4.6f),
+            KeySpec(">", ">", weight = 0.95f, isSpecial = true),
+            KeySpec("↵", action = KeyAction.ENTER, weight = 1.55f, isSpecial = true, isPill = true)
         )
     )
 
@@ -259,15 +273,52 @@ class KeyboardLayoutView @JvmOverloads constructor(
         if (!file.exists()) {
             wallpaperBitmap = null
             lastWallpaperModified = -1L
+            hasDynamicPalette = false
             invalidate()
             return
         }
         val modified = file.lastModified()
         if (modified == lastWallpaperModified && wallpaperBitmap != null) return
 
-        wallpaperBitmap = BitmapFactory.decodeFile(file.absolutePath)
+        val bmp = BitmapFactory.decodeFile(file.absolutePath)
+        wallpaperBitmap = bmp
         lastWallpaperModified = modified
+        if (bmp != null) {
+            extractDynamicPalette(bmp)
+        } else {
+            hasDynamicPalette = false
+        }
         invalidate()
+    }
+
+    private fun extractDynamicPalette(source: Bitmap) {
+        val sample = Bitmap.createScaledBitmap(source, 8, 8, true)
+        var rSum = 0L
+        var gSum = 0L
+        var bSum = 0L
+        val count = sample.width * sample.height
+        for (y in 0 until sample.height) {
+            for (x in 0 until sample.width) {
+                val pixel = sample.getPixel(x, y)
+                rSum += Color.red(pixel)
+                gSum += Color.green(pixel)
+                bSum += Color.blue(pixel)
+            }
+        }
+        if (sample !== source) sample.recycle()
+
+        val avgColor = Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
+        val hsv = FloatArray(3)
+        Color.colorToHSV(avgColor, hsv)
+        val hue = hsv[0]
+        val sat = hsv[1].coerceIn(0.15f, 0.55f)
+
+        dynKeyColor = Color.HSVToColor(0xCC, floatArrayOf(hue, (sat * 0.65f).coerceAtMost(0.4f), 0.24f))
+        dynSpecialColor = Color.HSVToColor(0xD8, floatArrayOf(hue, sat, 0.34f))
+        dynPressedColor = Color.HSVToColor(0xEE, floatArrayOf(hue, sat, 0.48f))
+        dynActiveColor = Color.HSVToColor(0xF0, floatArrayOf(hue, (sat * 1.15f).coerceAtMost(0.7f), 0.56f))
+        dynAccentColor = Color.HSVToColor(floatArrayOf(hue, (sat * 1.1f).coerceAtMost(0.65f), 0.78f))
+        hasDynamicPalette = true
     }
 
     fun enterResizeMode() {
@@ -276,6 +327,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         activePointers.clear()
         longPressTriggeredPointers.clear()
         shiftPointers.clear()
+        isToolbarExpanded = false
         isResizeMode = true
         computeResizeBounds(width.toFloat(), height.toFloat())
         invalidate()
@@ -297,10 +349,26 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val w = width.toFloat()
         val h = height.toFloat()
         wallpaperDstRect.set(0f, 0f, w, h)
+        computeTopBarBounds()
         computeBoundsFor(alphaRows, w, h)
         computeBoundsFor(symbols1Rows, w, h)
         computeBoundsFor(symbols2Rows, w, h)
         computeResizeBounds(w, h)
+    }
+
+    private fun computeTopBarBounds() {
+        val pad = 8f * density
+        val btnH = 28f * density
+        val top = (topBarHeightPx - btnH) / 2f + 2f * density
+        val gearSize = 32f * density
+
+        gearBtnRect.set(pad, top, pad + gearSize, top + btnH)
+
+        val resizeW = 86f * density
+        val prefsW = 104f * density
+        val gap = 8f * density
+        toolbarResizeBtnRect.set(gearBtnRect.right + gap, top, gearBtnRect.right + gap + resizeW, top + btnH)
+        toolbarPrefsBtnRect.set(toolbarResizeBtnRect.right + gap, top, toolbarResizeBtnRect.right + gap + prefsW, top + btnH)
     }
 
     private fun computeBoundsFor(rows: List<List<KeySpec>>, totalWidth: Float, totalHeight: Float) {
@@ -366,14 +434,21 @@ class KeyboardLayoutView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(colorBg)
 
-        // Draw custom wallpaper photo if configured, with subtle dim scrim for legibility
         val bmp = wallpaperBitmap
         val hasWallpaper = bmp != null && !bmp.isRecycled
         if (hasWallpaper && bmp != null) {
             canvas.drawBitmap(bmp, null, wallpaperDstRect, bitmapPaint)
-            bgPaint.color = 0x55000000
+            bgPaint.color = 0x50000000
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
         }
+
+        val activeKeyColor = if (hasDynamicPalette) dynKeyColor else colorKey
+        val activeSpecialColor = if (hasDynamicPalette) dynSpecialColor else colorSpecial
+        val activePressedColor = if (hasDynamicPalette) dynPressedColor else colorPressed
+        val activeShiftColor = if (hasDynamicPalette) dynActiveColor else colorActive
+
+        // Draw top utility bar (⚙ gear button + expandable Resize & Preferences)
+        drawTopBar(canvas, activeSpecialColor, activeShiftColor)
 
         val shiftActive = isEffectiveShiftActive() && mode == KeyboardMode.ALPHA
 
@@ -382,17 +457,11 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 val isShiftKeyActive = key.action == KeyAction.SHIFT && shiftActive
                 val isPressed = isKeyPressed(key)
 
-                val baseColor = when {
-                    isPressed -> colorPressed
-                    isShiftKeyActive -> colorActive
-                    key.isSpecial -> colorSpecial
-                    else -> colorKey
-                }
-                // Semi-transparent keys when a custom wallpaper photo is active
-                bgPaint.color = if (hasWallpaper && !isPressed) {
-                    (baseColor and 0x00FFFFFF) or (0xCC shl 24)
-                } else {
-                    baseColor
+                bgPaint.color = when {
+                    isPressed -> activePressedColor
+                    isShiftKeyActive -> activeShiftColor
+                    key.isSpecial -> activeSpecialColor
+                    else -> activeKeyColor
                 }
 
                 val radius = if (key.isPill) minOf(key.bounds.width(), key.bounds.height()) / 2f else cornerRadiusPx
@@ -429,18 +498,45 @@ class KeyboardLayoutView @JvmOverloads constructor(
         }
 
         if (isResizeMode) {
-            drawResizeOverlay(canvas)
+            drawResizeOverlay(canvas, activeSpecialColor)
         }
     }
 
-    private fun drawResizeOverlay(canvas: Canvas) {
+    private fun drawTopBar(canvas: Canvas, specialColor: Int, activeColor: Int) {
+        val gearR = gearBtnRect.height() / 2f
+        bgPaint.color = if (isToolbarExpanded) activeColor else specialColor
+        canvas.drawRoundRect(gearBtnRect, gearR, gearR, bgPaint)
+
+        textPaint.color = colorText
+        textPaint.textSize = 15f * scaledDensity
+        val fm = textPaint.fontMetrics
+        val baseline = -(fm.ascent + fm.descent) / 2f
+        canvas.drawText("⚙", gearBtnRect.centerX(), gearBtnRect.centerY() + baseline, textPaint)
+
+        if (isToolbarExpanded) {
+            textPaint.textSize = barTextSizePx
+            val barFm = textPaint.fontMetrics
+            val barBaseline = -(barFm.ascent + barFm.descent) / 2f
+
+            bgPaint.color = specialColor
+            canvas.drawRoundRect(toolbarResizeBtnRect, gearR, gearR, bgPaint)
+            canvas.drawText("⇕ Resize", toolbarResizeBtnRect.centerX(), toolbarResizeBtnRect.centerY() + barBaseline, textPaint)
+
+            canvas.drawRoundRect(toolbarPrefsBtnRect, gearR, gearR, bgPaint)
+            canvas.drawText("Preferences", toolbarPrefsBtnRect.centerX(), toolbarPrefsBtnRect.centerY() + barBaseline, textPaint)
+        }
+    }
+
+    private fun drawResizeOverlay(canvas: Canvas, btnBgColor: Int) {
+        val accent = if (hasDynamicPalette) dynAccentColor else colorResizeAccent
+
         bgPaint.color = colorResizeOverlay
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-        strokePaint.color = colorResizeAccent
+        strokePaint.color = accent
         canvas.drawRoundRect(borderRect, borderCornerPx, borderCornerPx, strokePaint)
 
-        bgPaint.color = colorResizeAccent
+        bgPaint.color = accent
         val handleR = topHandleRect.height() / 2f
         canvas.drawRoundRect(topHandleRect, handleR, handleR, bgPaint)
         canvas.drawRoundRect(bottomHandleRect, handleR, handleR, bgPaint)
@@ -452,7 +548,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val iconFm = textPaint.fontMetrics
         canvas.drawText("✥", centerIconRect.centerX(), centerIconRect.centerY() - (iconFm.ascent + iconFm.descent) / 2f, textPaint)
 
-        bgPaint.color = colorResizeBtnBg
+        bgPaint.color = if (hasDynamicPalette) btnBgColor else colorResizeBtnBg
         val btnR = resetBtnRect.height() / 2f
         canvas.drawRoundRect(resetBtnRect, btnR, btnR, bgPaint)
         textPaint.color = colorResizeBtnText
@@ -461,7 +557,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val btnBaseline = -(btnFm.ascent + btnFm.descent) / 2f
         canvas.drawText("↻  Reset", resetBtnRect.centerX(), resetBtnRect.centerY() + btnBaseline, textPaint)
 
-        bgPaint.color = colorResizeBtnBg
         canvas.drawRoundRect(doneBtnRect, btnR, btnR, bgPaint)
         canvas.drawText("✓  Selesai", doneBtnRect.centerX(), doneBtnRect.centerY() + btnBaseline, textPaint)
     }
@@ -477,8 +572,31 @@ class KeyboardLayoutView @JvmOverloads constructor(
         when (action) {
             MotionEvent.ACTION_DOWN,
             MotionEvent.ACTION_POINTER_DOWN -> {
+                val x = event.getX(index)
+                val y = event.getY(index)
+
+                // Handle top bar buttons immediately
+                if (action == MotionEvent.ACTION_DOWN && y <= topBarHeightPx + 4f * density) {
+                    if (gearBtnRect.contains(x, y)) {
+                        isToolbarExpanded = !isToolbarExpanded
+                        invalidate()
+                        return true
+                    }
+                    if (isToolbarExpanded && toolbarResizeBtnRect.contains(x, y)) {
+                        enterResizeMode()
+                        return true
+                    }
+                    if (isToolbarExpanded && toolbarPrefsBtnRect.contains(x, y)) {
+                        isToolbarExpanded = false
+                        invalidate()
+                        listener?.onOpenSettings()
+                        return true
+                    }
+                    return true
+                }
+
                 val pointerId = event.getPointerId(index)
-                val key = findKeyAt(event.getX(index), event.getY(index))
+                val key = findKeyAt(x, y)
                 if (key != null) {
                     activePointers.put(pointerId, key)
                     longPressTriggeredPointers.put(pointerId, false)
@@ -489,7 +607,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     } else if (key.repeatable) {
                         handleKeyPress(key)
                         startKeyRepeat(pointerId, key)
-                    } else if (key.hint != null || key.action == KeyAction.MODE_SYMBOLS_1) {
+                    } else if (key.hint != null) {
                         scheduleLongPress(pointerId, key)
                     } else {
                         handleKeyPress(key)
@@ -529,9 +647,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 activePointers.remove(pointerId)
                 longPressTriggeredPointers.remove(pointerId)
 
-                if (current != null && !wasLongPressed && !current.repeatable &&
-                    (current.hint != null || current.action == KeyAction.MODE_SYMBOLS_1)
-                ) {
+                if (current != null && !wasLongPressed && !current.repeatable && current.hint != null) {
                     handleKeyPress(current)
                 }
                 invalidate()
@@ -629,7 +745,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
             KeyAction.ENTER -> listener?.onKeyEvent(KeyEvent.KEYCODE_ENTER)
             KeyAction.SPACE -> listener?.onText(" ")
             KeyAction.KEY_EVENT -> listener?.onKeyEvent(key.keyCode)
-            KeyAction.OPEN_RESIZE -> enterResizeMode()
             KeyAction.MODE_SYMBOLS_1 -> {
                 stopKeyRepeat()
                 mode = KeyboardMode.SYMBOLS_1
@@ -662,11 +777,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val runnable = Runnable {
             if (activePointers.get(pointerId) === key) {
                 longPressTriggeredPointers.put(pointerId, true)
-                if (key.action == KeyAction.MODE_SYMBOLS_1) {
-                    enterResizeMode()
-                } else if (key.hint != null) {
-                    listener?.onText(key.hint)
-                }
+                key.hint?.let { listener?.onText(it) }
                 invalidate()
             }
         }
@@ -708,9 +819,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     companion object {
-        private const val REPEAT_INITIAL_DELAY_MS = 380L
-        private const val REPEAT_INTERVAL_MS = 55L
-        private const val LONG_PRESS_DELAY_MS = 420L
+        private const val REPEAT_INITIAL_DELAY_MS = 300L
+        private const val REPEAT_INTERVAL_MS = 42L
+        private const val LONG_PRESS_DELAY_MS = 280L
         const val MIN_HEIGHT_SCALE = 0.75f
         const val MAX_HEIGHT_SCALE = 1.45f
         const val MIN_BOTTOM_OFFSET_DP = 0f

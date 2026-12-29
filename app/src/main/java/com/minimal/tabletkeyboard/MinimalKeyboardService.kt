@@ -103,6 +103,13 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
             .apply()
     }
 
+    override fun onOpenSettings() {
+        val intent = android.content.Intent(this, SettingsActivity::class.java).apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+    }
+
     private fun isAutoHideEnabled(): Boolean {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_AUTO_HIDE, true)
