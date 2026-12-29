@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.minimal.tabletkeyboard"
+    namespace = "com.keyboard.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.minimal.tabletkeyboard"
+        applicationId = "com.keyboard.app"
         minSdk = 24
         targetSdk = 35
         versionCode = 1

@@ -1,4 +1,4 @@
-package com.minimal.tabletkeyboard
+package com.keyboard.app
 
 import android.content.Context
 import android.content.res.Configuration

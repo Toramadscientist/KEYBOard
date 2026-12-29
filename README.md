@@ -31,7 +31,7 @@ app/src/main/
 │   ├── values-night/colors.xml         # Dark mode palette
 │   ├── values/strings.xml
 │   └── values/styles.xml
-└── java/com/minimal/tabletkeyboard/
+└── java/com/keyboard/app/
     ├── MinimalKeyboardService.kt       # Core InputMethodService
     ├── HardwareKeyboardMonitor.kt      # Real-time USB/BT keyboard monitor
     ├── KeyboardLayoutView.kt           # Native Canvas rendering & touch handler
@@ -55,8 +55,8 @@ Every push to `main` automatically builds a debug APK via `.github/workflows/bui
 ## Manual Setup via ADB
 
 ```bash
-adb shell ime enable com.minimal.tabletkeyboard/.MinimalKeyboardService
-adb shell ime set com.minimal.tabletkeyboard/.MinimalKeyboardService
+adb shell ime enable com.keyboard.app/.MinimalKeyboardService
+adb shell ime set com.keyboard.app/.MinimalKeyboardService
 ```
 
 ---

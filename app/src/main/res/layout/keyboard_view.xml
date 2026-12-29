@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:background="@color/kb_background">
 
-    <com.minimal.tabletkeyboard.KeyboardLayoutView
+    <com.keyboard.app.KeyboardLayoutView
         android:id="@+id/keyboard_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
