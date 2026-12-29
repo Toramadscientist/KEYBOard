@@ -160,25 +160,6 @@ class SettingsActivity : Activity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
-        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
-        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
-        widthSeekBar.max = maxW - minW
-        widthSeekBar.progress = savedWidth - minW
-        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
-        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val p = minW + progress
-                widthValueView.text = getString(R.string.pref_height_value, p)
-                if (fromUser) {
-                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
-                    previewView.widthScale = p / 100f
-                }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-
         val savedTopBar = prefs.getInt(MinimalKeyboardService.KEY_TOP_BAR_DP, 38).coerceIn(28, 48)
         topBarSeekBar.max = 20
         topBarSeekBar.progress = savedTopBar - 28
@@ -190,25 +171,6 @@ class SettingsActivity : Activity() {
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_TOP_BAR_DP, dp).apply()
                     previewView.topBarHeightDp = dp.toFloat()
-                }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-
-        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
-        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
-        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
-        widthSeekBar.max = maxW - minW
-        widthSeekBar.progress = savedWidth - minW
-        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
-        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val p = minW + progress
-                widthValueView.text = getString(R.string.pref_height_value, p)
-                if (fromUser) {
-                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
-                    previewView.widthScale = p / 100f
                 }
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
@@ -307,25 +269,6 @@ class SettingsActivity : Activity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
-        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
-        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
-        widthSeekBar.max = maxW - minW
-        widthSeekBar.progress = savedWidth - minW
-        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
-        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val p = minW + progress
-                widthValueView.text = getString(R.string.pref_height_value, p)
-                if (fromUser) {
-                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
-                    previewView.widthScale = p / 100f
-                }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-
         hapticSwitch.isChecked = prefs.getBoolean(MinimalKeyboardService.KEY_HAPTIC, false)
         updateVibControlsEnabled(hapticSwitch.isChecked)
         hapticSwitch.setOnCheckedChangeListener { _, isChecked ->
@@ -382,25 +325,6 @@ class SettingsActivity : Activity() {
                 if (fromUser) {
                     prefs.edit().putInt(MinimalKeyboardService.KEY_WALLPAPER_DIM, progress).apply()
                     previewView.wallpaperDim = progress
-                }
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
-
-        val minW = MinimalKeyboardService.MIN_WIDTH_PERCENT
-        val maxW = MinimalKeyboardService.MAX_WIDTH_PERCENT
-        val savedWidth = prefs.getInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, 100).coerceIn(minW, maxW)
-        widthSeekBar.max = maxW - minW
-        widthSeekBar.progress = savedWidth - minW
-        widthValueView.text = getString(R.string.pref_height_value, savedWidth)
-        widthSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val p = minW + progress
-                widthValueView.text = getString(R.string.pref_height_value, p)
-                if (fromUser) {
-                    prefs.edit().putInt(MinimalKeyboardService.KEY_WIDTH_PERCENT, p).apply()
-                    previewView.widthScale = p / 100f
                 }
             }
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
