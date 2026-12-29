@@ -37,6 +37,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         val view = root.findViewById<KeyboardLayoutView>(R.id.keyboard_view)
         view.listener = this
         view.heightScale = getSavedHeightScale()
+        view.bottomOffsetDp = getSavedBottomOffsetDp()
         keyboardView = view
         return root
     }
@@ -44,6 +45,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
     override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         keyboardView?.heightScale = getSavedHeightScale()
+        keyboardView?.bottomOffsetDp = getSavedBottomOffsetDp()
     }
 
     override fun onEvaluateFullscreenMode(): Boolean {
@@ -87,6 +89,18 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
 
+    override fun onResizeFinished(heightScale: Float, bottomOffsetDp: Float) {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val percent = (heightScale * 100f).toInt().coerceIn(MIN_HEIGHT_PERCENT, MAX_HEIGHT_PERCENT)
+        prefs.edit()
+            .putInt(KEY_HEIGHT_PERCENT, percent)
+            .putFloat(KEY_BOTTOM_OFFSET_DP, bottomOffsetDp.coerceIn(
+                KeyboardLayoutView.MIN_BOTTOM_OFFSET_DP,
+                KeyboardLayoutView.MAX_BOTTOM_OFFSET_DP
+            ))
+            .apply()
+    }
+
     private fun isAutoHideEnabled(): Boolean {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.getBoolean(KEY_AUTO_HIDE, true)
@@ -101,10 +115,19 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         )
     }
 
+    private fun getSavedBottomOffsetDp(): Float {
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getFloat(KEY_BOTTOM_OFFSET_DP, 0f).coerceIn(
+            KeyboardLayoutView.MIN_BOTTOM_OFFSET_DP,
+            KeyboardLayoutView.MAX_BOTTOM_OFFSET_DP
+        )
+    }
+
     companion object {
         const val PREFS_NAME = "minimal_keyboard_prefs"
         const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
         const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
+        const val KEY_BOTTOM_OFFSET_DP = "keyboard_bottom_offset_dp"
         const val DEFAULT_HEIGHT_PERCENT = 100
         const val MIN_HEIGHT_PERCENT = 75
         const val MAX_HEIGHT_PERCENT = 145
