@@ -13,4 +13,11 @@
     <color name="kb_resize_overlay">#BB121212</color>
     <color name="kb_resize_btn_bg">#2A2A2D</color>
     <color name="kb_resize_btn_text">#F1F3F4</color>
+    <color name="m3_bg">#111315</color>
+    <color name="m3_surface_card">#1C1F23</color>
+    <color name="m3_primary">#8AB4F8</color>
+    <color name="m3_on_primary">#0F141A</color>
+    <color name="m3_tonal">#2A2F36</color>
+    <color name="m3_on_surface">#F1F3F4</color>
+    <color name="m3_on_surface_variant">#9AA0A6</color>
 </resources>

@@ -2,60 +2,36 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/m3_bg"
     android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="28dp"
+        android:paddingBottom="32dp">
 
+        <!-- Expressive Header -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/settings_title"
-            android:textSize="20sp"
+            android:textColor="@color/m3_on_surface"
+            android:textSize="30sp"
             android:textStyle="bold"
-            android:paddingBottom="16dp" />
+            android:paddingHorizontal="4dp"
+            android:paddingBottom="20dp" />
 
+        <!-- Card 1: Hardware Keyboard Auto-Hide -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingVertical="12dp">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:paddingEnd="16dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/pref_auto_hide_title"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/pref_auto_hide_summary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <Switch
-                android:id="@+id/switch_auto_hide"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:background="@drawable/bg_m3_card"
             android:orientation="vertical"
-            android:paddingTop="16dp">
+            android:padding="20dp"
+            android:layout_marginBottom="14dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -63,39 +39,107 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical">
 
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:paddingEnd="16dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/pref_auto_hide_title"
+                        android:textColor="@color/m3_on_surface"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingTop="4dp"
+                        android:text="@string/pref_auto_hide_summary"
+                        android:textColor="@color/m3_on_surface_variant"
+                        android:textSize="13.5sp" />
+                </LinearLayout>
+
+                <Switch
+                    android:id="@+id/switch_auto_hide"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_hardware_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_m3_badge"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:textColor="@color/m3_on_surface"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <!-- Card 2: Keyboard Size -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_m3_card"
+            android:orientation="vertical"
+            android:padding="20dp"
+            android:layout_marginBottom="14dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingBottom="10dp">
+
                 <TextView
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="@string/pref_height_title"
-                    android:textSize="16sp" />
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tv_height_value"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textSize="14sp" />
+                    android:background="@drawable/bg_m3_badge"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="5dp"
+                    android:textColor="@color/m3_on_surface"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <SeekBar
                 android:id="@+id/seekbar_height"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="8dp" />
+                android:layout_height="wrap_content" />
         </LinearLayout>
 
+        <!-- Card 3: Theme & Wallpaper -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="@drawable/bg_m3_card"
             android:orientation="vertical"
-            android:paddingTop="20dp">
+            android:padding="20dp">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/pref_wallpaper_title"
-                android:textSize="16sp"
-                android:paddingBottom="8dp" />
+                android:textColor="@color/m3_on_surface"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:paddingBottom="14dp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -104,25 +148,28 @@
 
                 <Button
                     android:id="@+id/btn_pick_wallpaper"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/pref_wallpaper_pick" />
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_m3_btn_primary"
+                    android:text="@string/pref_wallpaper_pick"
+                    android:textAllCaps="false"
+                    android:textColor="@color/m3_on_primary"
+                    android:textStyle="bold" />
 
                 <Button
                     android:id="@+id/btn_clear_wallpaper"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
                     android:layout_marginStart="12dp"
-                    android:text="@string/pref_wallpaper_clear" />
+                    android:background="@drawable/bg_m3_btn_tonal"
+                    android:text="@string/pref_wallpaper_clear"
+                    android:textAllCaps="false"
+                    android:textColor="@color/m3_on_surface"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/tv_hardware_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingTop="24dp"
-            android:textSize="13sp" />
 
     </LinearLayout>
 </ScrollView>
