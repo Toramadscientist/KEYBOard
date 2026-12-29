@@ -244,7 +244,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     fun enterResizeMode() {
         stopKeyRepeat()
-        cancelLongPress()
+        cancelPendingLongPress()
         pressedKey = null
         isResizeMode = true
         computeResizeBounds(width.toFloat(), height.toFloat())
@@ -444,7 +444,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 val current = pressedKey
                 if (current != null && !current.bounds.contains(event.x, event.y)) {
                     stopKeyRepeat()
-                    cancelLongPress()
+                    cancelPendingLongPress()
                     pressedKey = null
                     invalidate()
                 }
@@ -453,7 +453,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 val current = pressedKey
                 stopKeyRepeat()
-                cancelLongPress()
+                cancelPendingLongPress()
                 if (current != null && !longPressTriggered && !current.repeatable &&
                     (current.hint != null || current.action == KeyAction.MODE_SYMBOLS_1)
                 ) {
@@ -465,7 +465,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 stopKeyRepeat()
-                cancelLongPress()
+                cancelPendingLongPress()
                 pressedKey = null
                 invalidate()
                 return true
@@ -531,7 +531,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         stopKeyRepeat()
-        cancelLongPress()
+        cancelPendingLongPress()
         pressedKey = null
         super.onDetachedFromWindow()
     }
@@ -580,7 +580,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     }
 
     private fun scheduleLongPress(key: KeySpec) {
-        cancelLongPress()
+        cancelPendingLongPress()
         val runnable = Runnable {
             if (pressedKey === key) {
                 longPressTriggered = true
@@ -596,7 +596,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
         handler.postDelayed(runnable, LONG_PRESS_DELAY_MS)
     }
 
-    private fun cancelLongPress() {
+    private fun cancelPendingLongPress() {
         longPressRunnable?.let { handler.removeCallbacks(it) }
         longPressRunnable = null
     }
