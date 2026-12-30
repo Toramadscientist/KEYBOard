@@ -109,7 +109,14 @@ class SoundFeedback(private val context: Context) {
                             @Suppress("DEPRECATION")
                             vib.vibrate(dur)
                         }
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) {
+                        view.post {
+                            view.performHapticFeedback(
+                                HapticFeedbackConstants.KEYBOARD_TAP,
+                                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                            )
+                        }
+                    }
                 }
             } else {
                 view.performHapticFeedback(

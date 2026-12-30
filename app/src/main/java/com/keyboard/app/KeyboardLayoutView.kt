@@ -2601,47 +2601,49 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     resizePressedBtn = 0; invalidate()
                 }
 
-                // Smoothly throttle IME window requestLayout (~45ms + exponential smoothing) to avoid jumps
+                // Smooth ~60fps-aligned throttle + 1% / 1dp quantization to match Settings cleanly
                 val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastResizeLayoutMs < 45L) return true
+                if (now - lastResizeLayoutMs < 24L) return true
 
                 val dy = event.rawY - dragStartY
                 val dx = event.rawX - dragStartX
                 val totalW = width.toFloat().coerceAtLeast(100f)
                 when (dragTarget) {
                     DragTarget.TOP_HANDLE -> {
-                        val targetScale = (dragStartScale - dy / baseTotalHeightPx)
+                        val rawScale = (dragStartScale - dy / baseTotalHeightPx)
                             .coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
-                        val smoothed = heightScale + (targetScale - heightScale) * 0.45f
-                        if (abs(smoothed - heightScale) >= 0.008f) {
+                        val quantized = kotlin.math.round(rawScale * 100f) / 100f
+                        if (abs(quantized - heightScale) >= 0.01f) {
                             lastResizeLayoutMs = now
-                            heightScale = smoothed
+                            heightScale = quantized
                         }
                     }
                     DragTarget.BOTTOM_HANDLE,
                     DragTarget.CENTER_HANDLE -> {
-                        val targetDp = (dragStartBottomDp - dy / density)
+                        val rawDp = (dragStartBottomDp - dy / density)
                             .coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
-                        val smoothed = bottomOffsetDp + (targetDp - bottomOffsetDp) * 0.45f
-                        if (abs(smoothed - bottomOffsetDp) >= 1.0f) {
+                        val quantized = kotlin.math.round(rawDp)
+                        if (abs(quantized - bottomOffsetDp) >= 1.0f) {
                             lastResizeLayoutMs = now
-                            bottomOffsetDp = smoothed
+                            bottomOffsetDp = quantized
                         }
                     }
                     DragTarget.LEFT_HANDLE -> {
-                        val targetW = (dragStartWidthScale - (dx * 2f) / totalW)
+                        val rawW = (dragStartWidthScale - (dx * 2f) / totalW)
                             .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
-                        if (abs(targetW - widthScale) >= 0.01f) {
+                        val quantized = kotlin.math.round(rawW * 100f) / 100f
+                        if (abs(quantized - widthScale) >= 0.01f) {
                             lastResizeLayoutMs = now
-                            widthScale = targetW
+                            widthScale = quantized
                         }
                     }
                     DragTarget.RIGHT_HANDLE -> {
-                        val targetW = (dragStartWidthScale + (dx * 2f) / totalW)
+                        val rawW = (dragStartWidthScale + (dx * 2f) / totalW)
                             .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
-                        if (abs(targetW - widthScale) >= 0.01f) {
+                        val quantized = kotlin.math.round(rawW * 100f) / 100f
+                        if (abs(quantized - widthScale) >= 0.01f) {
                             lastResizeLayoutMs = now
-                            widthScale = targetW
+                            widthScale = quantized
                         }
                     }
                     DragTarget.NONE -> {}
@@ -2659,12 +2661,18 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     val dx = event.rawX - dragStartX
                     val totalW = width.toFloat().coerceAtLeast(100f)
                     when (dragTarget) {
-                        DragTarget.TOP_HANDLE -> heightScale = (dragStartScale - dy / baseTotalHeightPx).coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
-                        DragTarget.BOTTOM_HANDLE, DragTarget.CENTER_HANDLE -> bottomOffsetDp = (dragStartBottomDp - dy / density).coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
-                        DragTarget.LEFT_HANDLE -> widthScale = (dragStartWidthScale - (dx * 2f) / totalW).coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
-                        DragTarget.RIGHT_HANDLE -> widthScale = (dragStartWidthScale + (dx * 2f) / totalW).coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
+                        DragTarget.TOP_HANDLE -> heightScale = (kotlin.math.round((dragStartScale - dy / baseTotalHeightPx) * 100f) / 100f)
+                            .coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+                        DragTarget.BOTTOM_HANDLE, DragTarget.CENTER_HANDLE -> bottomOffsetDp = kotlin.math.round(dragStartBottomDp - dy / density)
+                            .coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
+                        DragTarget.LEFT_HANDLE -> widthScale = (kotlin.math.round((dragStartWidthScale - (dx * 2f) / totalW) * 100f) / 100f)
+                            .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
+                        DragTarget.RIGHT_HANDLE -> widthScale = (kotlin.math.round((dragStartWidthScale + (dx * 2f) / totalW) * 100f) / 100f)
+                            .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
                         DragTarget.NONE -> {}
                     }
+                    // Immediately sync resized values to SharedPreferences so Settings stays in sync
+                    listener?.onResizeFinished(heightScale, widthScale, bottomOffsetDp)
                 }
                 resizePressedBtn = 0
                 dragTarget = DragTarget.NONE
