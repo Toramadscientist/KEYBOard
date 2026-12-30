@@ -16,3 +16,4 @@ captures/
 *.keystore
 *.jks
 keystore.properties
+*.mp4

@@ -30,9 +30,9 @@ class SoundFeedback(private val context: Context) {
     }
 
     enum class VibStrength(val id: Int, val durationMs: Long, val amplitude: Int) {
-        LIGHT(0, 8L, 65),
-        MEDIUM(1, 14L, 125),
-        STRONG(2, 22L, 210)
+        LIGHT(0, 5L, 50),
+        MEDIUM(1, 9L, 95),
+        STRONG(2, 14L, 165)
     }
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -96,14 +96,17 @@ class SoundFeedback(private val context: Context) {
 
     fun playKeyFeedback(view: View, isSpecial: Boolean = false) {
         if (hapticEnabled) {
-            // Instant hardware haptic with zero thread/IPC delay when using View flag
             val vib = vibrator
             if (vib != null && vib.hasVibrator()) {
                 val dur = vibStrength.durationMs
                 val amp = vibStrength.amplitude
                 feedbackExecutor.execute {
                     try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && vibStrength == VibStrength.LIGHT) {
+                            vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && vibStrength == VibStrength.MEDIUM) {
+                            vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             vib.vibrate(VibrationEffect.createOneShot(dur, amp))
                         } else {
                             @Suppress("DEPRECATION")
