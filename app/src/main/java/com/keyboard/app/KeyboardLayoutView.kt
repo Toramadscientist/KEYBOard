@@ -365,6 +365,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
     private var dragStartScale = 1.0f
     private var dragStartWidthScale = 1.0f
     private var dragStartBottomDp = 0f
+    private var resizePreviewDeltaTopPx = 0f
     private var lastResizeLayoutMs = 0L
     private var resizePressedBtn = 0
 
@@ -1195,7 +1196,8 @@ class KeyboardLayoutView @JvmOverloads constructor(
         val frameRight = frameLeft + maxW
         val bottomPad = bottomOffsetDp * density
         val frameBottom = (totalHeight - bottomPad - inset).coerceAtLeast(inset + 80f * density)
-        borderRect.set(frameLeft, inset, frameRight, frameBottom)
+        val frameTop = (inset + resizePreviewDeltaTopPx).coerceIn(inset, frameBottom - 120f * density)
+        borderRect.set(frameLeft, frameTop, frameRight, frameBottom)
 
         val handleW = 46f * density
         val handleH = 5f * density
@@ -2601,22 +2603,17 @@ class KeyboardLayoutView @JvmOverloads constructor(
                     resizePressedBtn = 0; invalidate()
                 }
 
-                // Smooth ~60fps-aligned throttle + 1% / 1dp quantization to match Settings cleanly
-                val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastResizeLayoutMs < 24L) return true
-
+                // Gboard-style smooth drag (matching resize.mp4):
+                // Only animate the overlay border during ACTION_MOVE (zero IME window jumps),
+                // then commit the final height/width/offset once on ACTION_UP.
                 val dy = event.rawY - dragStartY
                 val dx = event.rawX - dragStartX
                 val totalW = width.toFloat().coerceAtLeast(100f)
                 when (dragTarget) {
                     DragTarget.TOP_HANDLE -> {
-                        val rawScale = (dragStartScale - dy / baseTotalHeightPx)
-                            .coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
-                        val quantized = kotlin.math.round(rawScale * 100f) / 100f
-                        if (abs(quantized - heightScale) >= 0.01f) {
-                            lastResizeLayoutMs = now
-                            heightScale = quantized
-                        }
+                        resizePreviewDeltaTopPx = dy.coerceIn(-height * 0.45f, height * 0.45f)
+                        computeResizeBounds(width.toFloat(), height.toFloat())
+                        invalidate()
                     }
                     DragTarget.BOTTOM_HANDLE,
                     DragTarget.CENTER_HANDLE -> {
@@ -2624,8 +2621,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
                             .coerceIn(MIN_BOTTOM_OFFSET_DP, MAX_BOTTOM_OFFSET_DP)
                         val quantized = kotlin.math.round(rawDp)
                         if (abs(quantized - bottomOffsetDp) >= 1.0f) {
-                            lastResizeLayoutMs = now
                             bottomOffsetDp = quantized
+                            computeResizeBounds(width.toFloat(), height.toFloat())
+                            invalidate()
                         }
                     }
                     DragTarget.LEFT_HANDLE -> {
@@ -2633,8 +2631,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
                             .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
                         val quantized = kotlin.math.round(rawW * 100f) / 100f
                         if (abs(quantized - widthScale) >= 0.01f) {
-                            lastResizeLayoutMs = now
                             widthScale = quantized
+                            computeResizeBounds(width.toFloat(), height.toFloat())
+                            invalidate()
                         }
                     }
                     DragTarget.RIGHT_HANDLE -> {
@@ -2642,8 +2641,9 @@ class KeyboardLayoutView @JvmOverloads constructor(
                             .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
                         val quantized = kotlin.math.round(rawW * 100f) / 100f
                         if (abs(quantized - widthScale) >= 0.01f) {
-                            lastResizeLayoutMs = now
                             widthScale = quantized
+                            computeResizeBounds(width.toFloat(), height.toFloat())
+                            invalidate()
                         }
                     }
                     DragTarget.NONE -> {}
@@ -2651,6 +2651,7 @@ class KeyboardLayoutView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                resizePreviewDeltaTopPx = 0f
                 if (resizePressedBtn == 1 && resetBtnRect.contains(event.x, event.y)) {
                     animateResetResize()
                 } else if (resizePressedBtn == 2 && doneBtnRect.contains(event.x, event.y)) {
@@ -2671,7 +2672,6 @@ class KeyboardLayoutView @JvmOverloads constructor(
                             .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
                         DragTarget.NONE -> {}
                     }
-                    // Immediately sync resized values to SharedPreferences so Settings stays in sync
                     listener?.onResizeFinished(heightScale, widthScale, bottomOffsetDp)
                 }
                 resizePressedBtn = 0
