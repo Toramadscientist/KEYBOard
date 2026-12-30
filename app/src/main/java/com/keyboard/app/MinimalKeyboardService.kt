@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 
 /**
@@ -13,8 +14,12 @@ import android.view.View
 class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.KeyboardListener {
 
     private lateinit var hardwareMonitor: HardwareKeyboardMonitor
+    private var keyboardRoot: View? = null
     private var keyboardView: KeyboardLayoutView? = null
+    private var dragHandle: View? = null
     private var currentImeOptions: Int = 0
+    private var dragStartRawY: Float = 0f
+    private var dragStartHeightPx: Int = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -28,18 +33,79 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
 
     override fun onDestroy() {
         hardwareMonitor.stop()
+        dragHandle?.setOnTouchListener(null)
+        dragHandle = null
         keyboardView?.listener = null
         keyboardView = null
+        keyboardRoot = null
         super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
         val root = layoutInflater.inflate(R.layout.keyboard_view, null)
         val view = root.findViewById<KeyboardLayoutView>(R.id.keyboard_view)
+        val handle = root.findViewById<View>(R.id.resize_drag_handle)
         view.listener = this
-        applySavedPreferences(view)
+        keyboardRoot = root
         keyboardView = view
+        dragHandle = handle
+        applySavedPreferences(view)
+        setupDragHandle(handle, view)
         return root
+    }
+
+    private fun setupDragHandle(handle: View, view: KeyboardLayoutView) {
+        val density = resources.displayMetrics.density
+        val minHeightPx = (180f * density).toInt()
+        val maxHeightPx = (resources.displayMetrics.heightPixels * 0.65f).toInt()
+            .coerceAtLeast((360f * density).toInt())
+
+        handle.setOnTouchListener { _, event ->
+            val lp = view.layoutParams ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartRawY = event.rawY
+                    dragStartHeightPx = if (view.height > 0) view.height else lp.height
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = event.rawY - dragStartRawY
+                    val newHeight = (dragStartHeightPx - dy).toInt().coerceIn(minHeightPx, maxHeightPx)
+                    if (lp.height != newHeight) {
+                        lp.height = newHeight
+                        view.layoutParams = lp
+                        view.requestLayout()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    val finalHeight = lp.height.coerceIn(minHeightPx, maxHeightPx)
+                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt(KEY_CUSTOM_HEIGHT_PX, finalHeight)
+                        .apply()
+                    view.requestLayout()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val root = keyboardRoot ?: return
+        val location = IntArray(2)
+        root.getLocationInWindow(location)
+        val top = location[1].coerceAtLeast(0)
+        val width = root.width.coerceAtLeast(resources.displayMetrics.widthPixels)
+        val bottom = (top + root.height).coerceAtLeast(top)
+
+        outInsets.contentTopInsets = top
+        outInsets.visibleTopInsets = top
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.set(0, top, width, bottom)
     }
 
     override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
@@ -61,6 +127,18 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
     private fun applySavedPreferences(view: KeyboardLayoutView) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         view.heightScale = getSavedHeightScale()
+        val savedHeightPx = prefs.getInt(KEY_CUSTOM_HEIGHT_PX, 0)
+        if (savedHeightPx > 0) {
+            val density = resources.displayMetrics.density
+            val minHeightPx = (180f * density).toInt()
+            val maxHeightPx = (resources.displayMetrics.heightPixels * 0.65f).toInt()
+                .coerceAtLeast((360f * density).toInt())
+            val lp = view.layoutParams
+            if (lp != null) {
+                lp.height = savedHeightPx.coerceIn(minHeightPx, maxHeightPx)
+                view.layoutParams = lp
+            }
+        }
         view.widthScale = getSavedWidthScale()
         view.bottomOffsetDp = getSavedBottomOffsetDp()
         view.showNumberRow = prefs.getBoolean(KEY_NUMBER_ROW, false)
@@ -267,6 +345,7 @@ class MinimalKeyboardService : InputMethodService(), KeyboardLayoutView.Keyboard
         const val PREFS_NAME = "minimal_keyboard_prefs"
         const val KEY_AUTO_HIDE = "auto_hide_on_physical_keyboard"
         const val KEY_HEIGHT_PERCENT = "keyboard_height_percent"
+        const val KEY_CUSTOM_HEIGHT_PX = "keyboard_custom_height_px"
         const val KEY_WIDTH_PERCENT = "keyboard_width_percent"
         const val KEY_BOTTOM_OFFSET_DP = "keyboard_bottom_offset_dp"
         const val MIN_WIDTH_PERCENT = 70
